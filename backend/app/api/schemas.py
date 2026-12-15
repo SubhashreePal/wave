@@ -1,0 +1,114 @@
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+
+class Readiness(BaseModel):
+    status: Literal["ready", "unavailable"]
+    checks: dict[str, Literal["ok", "unavailable"]]
+
+
+class StrictBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+
+
+class Unlock(StrictBody):
+    access_code: SecretStr = Field(min_length=1, max_length=256, repr=False)
+
+
+class SessionCreated(BaseModel):
+    workspace_id: UUID
+    expires_at: datetime
+
+
+class SessionInfo(SessionCreated):
+    live_enabled: bool
+
+
+class Revoked(BaseModel):
+    job_id: UUID
+    status: Literal["queued"]
+
+
+class SnapshotSummary(BaseModel):
+    id: UUID
+    created_at: datetime
+    commit_sha: str | None
+    branch: str | None
+    semantic_indexed: bool = Field(default=False, description="Ingested source alone has no semantic index.")
+    status: str
+
+
+class SnapshotInfo(SnapshotSummary):
+    repository_id: UUID
+    coverage: dict | None
+    summary: dict | None
+    tree: list[str]
+
+
+class RepositoryInfo(BaseModel):
+    id: UUID
+    created_at: datetime
+    owner: str
+    name: str
+    active_snapshot: SnapshotSummary | None
+    coverage: dict | None
+    summary: dict | None
+
+
+class Submission(StrictBody):
+    url: str = Field(max_length=256)
+
+
+class Accepted(BaseModel):
+    repository_id: UUID
+    snapshot_id: UUID
+    job_id: UUID
+    status: str
+
+
+class RepositoryPage(BaseModel):
+    items: list[RepositoryInfo]
+    next_cursor: UUID | None
+
+
+class SnapshotPage(BaseModel):
+    items: list[SnapshotSummary]
+    next_cursor: UUID | None
+
+
+class ErrorInfo(BaseModel):
+    code: str
+    message: str
+    retryable: bool
+    request_id: UUID
+    details: dict = Field(default_factory=dict)
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorInfo
+
+
+class Progress(StrictBody):
+    completed: int = Field(ge=0)
+    total: int | None = Field(ge=0)
+    unit: str
+
+
+class JobResult(BaseModel):
+    type: str
+    id: UUID
+
+
+class JobInfo(BaseModel):
+    id: UUID
+    created_at: datetime
+    snapshot_id: UUID | None
+    type: str
+    status: str
+    stage: str | None
+    progress: Progress | None
+    result: JobResult | None
+    error: ErrorInfo | None

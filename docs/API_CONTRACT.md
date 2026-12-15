@@ -1,0 +1,211 @@
+# WAVE — API contract and database design
+
+Version 1.0 | Day 2 source-ingestion amendment | Compatible with PRD v1.2
+
+## 1. Conventions and access
+
+All application endpoints are under `/api/v1` except `/health` and `/ready`. JSON, UTC ISO-8601 timestamps, UUID resource IDs, snake_case fields. IDs in examples are illustrative aliases. Validate request bodies using Pydantic and reject unknown fields. Use cursor pagination (default 20, max 100). No model-generated IDs, counts, ownership or state transitions.
+
+The browser accesses a same-origin server-side proxy. `POST /sessions` issues a secure random opaque session credential in a Secure, HttpOnly, SameSite=Lax cookie; store only its hash in PostgreSQL. Refresh inactivity expiry on authorized requests, maximum 24 hours since last activity. The proxy forwards the cookie and authenticates to the backend using a server-only credential. Validate Origin for mutations at the proxy; never expose provider keys. Local development uses same-origin dev proxy and a development-only cookie configuration. Live job creation requires a server-validated demo access code, submitted to `/sessions/unlock`, with attempt limits. Public sample content is separate and explicitly labeled. All resource queries scope by authenticated workspace; missing or foreign IDs return 404. Never trust a client-supplied workspace ID. No GitHub write access.
+
+## 2. Endpoints
+
+Paths below are relative to `/api/v1` except health and readiness. All POST job endpoints accept one optional `Idempotency-Key` header scoped to workspace, endpoint and body digest. Identical retries return the existing receipt, a different payload returns 409 and multiple key headers return 422. Responses are JSON unless marked otherwise. Resource GETs include their ID, created_at and snapshot_id where applicable.
+
+Day 2 exposes 14 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. The Day 2 unlock route returns 403 LIVE_ACCESS_REQUIRED for authenticated valid requests. Its 200 response remains a future contract. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
+
+| Method | Path | Request | Success response |
+|---|---|---|---|
+| POST | /sessions | empty | 201 workspace_id, expires_at; cookie |
+| POST | /sessions/unlock | access_code | Day 2 returns 403, planned success is 200 live_enabled |
+| GET | /sessions/me | — | 200 workspace_id, expires_at, live_enabled |
+| DELETE | /sessions/me | — | 202 cleanup job, clear cookie |
+| POST | /repositories | url | 202 repository_id, snapshot_id, job_id, status |
+| GET | /repositories | cursor, limit | 200 items, next_cursor |
+| GET | /repositories/{id} | — | 200 repository, active_snapshot, coverage, summary |
+| GET | /repositories/{id}/snapshots | cursor, limit | 200 items, next_cursor |
+| GET | /snapshots/{id} | — | 200 snapshot metadata, tree, coverage, summary |
+| POST (planned) | /repositories/{id}/check | empty | 200 indexed_sha, latest_sha, outdated |
+| POST | /repositories/{id}/reindex | empty | 202 repository_id, snapshot_id, job_id, status |
+| DELETE | /repositories/{id} | — | 202 job_id, status; hide immediately |
+| GET | /jobs/{id} | — | 200 job status and progress |
+| POST (planned) | /chat | snapshot_id, question, conversation_id (optional) | 202 job_id, conversation_id |
+| GET (planned) | /conversations/{id}/messages | cursor, limit | 200 items, next_cursor |
+| POST (planned) | /reviews | snapshot_id | 202 review_id, job_id |
+| GET (planned) | /reviews/{id} | — | 200 review status, coverage, finding counts |
+| GET (planned) | /reviews/{id}/findings | cursor, limit, severity (optional) | 200 items, next_cursor |
+| POST (planned) | /fixes | finding_id | 202 patch_id, job_id |
+| GET (planned) | /fixes/{id} | — | 200 patch and approval status |
+| POST (planned) | /fixes/{id}/approve | patch_digest | 200 patch_id, status |
+| POST (planned) | /fixes/{id}/reject | patch_digest | 200 patch_id, status |
+| GET (planned) | /fixes/{id}/download | — | 200 text/x-diff attachment (approved only) |
+| POST (planned) | /tests | snapshot_id, file_path, symbol_name | 202 test_id, job_id |
+| GET (planned) | /tests/{id} | — | 200 generated test record |
+| GET (planned) | /tests/{id}/download | — | 200 text/plain attachment (syntax checked only) |
+| POST (planned) | /learning/roadmaps | review_id | 202 roadmap_id, job_id |
+| GET (planned) | /learning/roadmaps/{id} | — | 200 roadmap and supporting findings |
+| GET | /health | — | 200 liveness; no secrets |
+| GET | /ready | — | 200 or 503 readiness; no secrets |
+
+## 3. Canonical request/response examples
+
+### Ingest repository
+
+```json
+{"url":"https://github.com/example/student-performance"}
+```
+
+```json
+{"repository_id":"repo_001","snapshot_id":"snap_001","job_id":"job_001","status":"queued"}
+```
+
+Only public GitHub repository root URLs accepted; no credentials, alternate hosts or arbitrary download URLs. Resolve default branch to a concrete SHA before fetching source. Return coverage with eligible, indexed, skipped and failed counts plus skip reasons; distinguish complete from partial indexing. Initial policy rejects truncated/oversized repositories rather than silently sampling. Repository overview returns deterministic language/file/symbol counts and optional evidence-grounded summary.
+
+### Job polling
+
+```json
+{"id":"job_001","type":"index","status":"running","stage":"embedding","progress":{"completed":12,"total":30,"unit":"chunks"},"result":null,"error":null}
+```
+
+Poll every 2–5 seconds with backoff. Progress counts actual completed work; use null total when unknown. Terminal job result identifies resource by type and ID. Partial results include warnings. No fake percentages.
+
+### Chat
+
+```json
+{"snapshot_id":"snap_001","question":"Where is model prediction implemented?"}
+```
+
+A completed assistant message:
+
+```json
+{"id":"msg_002","snapshot_id":"snap_001","role":"assistant","answer":"Prediction is implemented in predict.py.","grounding_status":"cited","citations":[{"chunk_id":"chunk_001","file_path":"predict.py","start_line":10,"end_line":15,"commit_sha":"<resolved SHA>"}],"warnings":[]}
+```
+
+Question max 2000 characters, last six conversation messages subject to token budget. Conversation must belong to same workspace and snapshot. `grounding_status`: cited, insufficient_evidence. Citations must correspond to actual retrieved evidence and valid line ranges; exact reference validation does not guarantee factual entailment. If no valid evidence remains, abstain. Return source links pinned to the commit.
+
+### Review
+
+```json
+{"snapshot_id":"snap_001"}
+```
+
+Review response includes `status`, `snapshot_id`, `coverage` (eligible_python_files, static_scanned_files, ai_reviewed_files, skipped_files, failed_agents), `findings_count`, `warnings`. Findings are paginated separately. Static analysis and AI coverage reported independently; a file counts as AI-reviewed only after required review passes succeed. Do not conflate partial coverage with complete review.
+
+```json
+{"id":"finding_001","review_id":"review_001","snapshot_id":"snap_001","agent":"bug","category":"error_handling","severity":"medium","title":"Potential division by zero","file_path":"utils/metrics.py","start_line":12,"end_line":12,"evidence":"return total / count","explanation":"Count may be zero.","impact":"Possible runtime exception.","recommendation":"Validate count before division.","confidence":"medium","verification_status":"evidence_supported","static_rule_ids":[]}
+```
+
+Severity: high, medium, low, info. Verification: tool_supported, evidence_supported, unverified, rejected. Rejected findings excluded from normal results. Evidence-supported means valid source and plausible concern, not confirmed defect. Keep agent provenance when deduplicating.
+
+### Fix and approval
+
+```json
+{"finding_id":"finding_001"}
+```
+
+Patch result contains id, finding_id, snapshot_id, commit_sha, diff, explanation, patch_digest (SHA-256 of exact diff), applicability_status, approval_status, warnings. Only valid pending patches are approvable. Approval request includes exact patch_digest. Before export recheck ownership, digest, applicability and active/current snapshot; check upstream SHA (fail closed if unable to establish currentness). Repeated same decision is idempotent; contradictory decisions return 409. Never write to GitHub. Apply-check is against scratch source, never execute source.
+
+### Tests
+
+```json
+{"snapshot_id":"snap_001","file_path":"utils/metrics.py","symbol_name":"average"}
+```
+
+Result includes test_id, snapshot_id, file_path, symbol_name, suggested_filename, code, syntax_status, execution_status (`not_run` in public MVP), assumptions, warnings. AST parse generated test text; syntax validity does not imply test correctness. No execution of untrusted source or generated tests on the hosted app.
+
+### Learning
+
+```json
+{"review_id":"review_001"}
+```
+
+Roadmap includes id, snapshot_id, review_id, partial_review flag and ordered topics. Each topic contains category, count, priority, supporting_finding_ids, concept, explanation, exercise, learning_objective and resource_url (curated trusted docs or omitted). Score categories deterministically: high=3, medium=2, low/info=1, sum over unique eligible findings. LLM explains calculated priorities; does not invent counts or personal proficiency. If no eligible findings, return empty topics and explanatory message.
+
+## 4. Error contract
+
+```json
+{"error":{"code":"REPOSITORY_TOO_LARGE","message":"Repository exceeds the current indexing limit.","retryable":false,"request_id":"req_001","details":{}}}
+```
+
+| HTTP | Codes / behavior |
+|---|---|
+| 400 | INVALID_GITHUB_URL, UNSUPPORTED_LANGUAGE |
+| 401 | SESSION_REQUIRED, SESSION_EXPIRED |
+| 403 | LIVE_ACCESS_REQUIRED, INVALID_ORIGIN |
+| 404 | RESOURCE_NOT_FOUND, REPOSITORY_INACCESSIBLE (private or missing; GitHub may not distinguish) |
+| 409 | SNAPSHOT_NOT_READY, SNAPSHOT_STALE, JOB_ALREADY_ACTIVE, APPROVAL_CONFLICT, IDEMPOTENCY_CONFLICT |
+| 413 | REPOSITORY_TOO_LARGE, REQUEST_TOO_LARGE |
+| 422 | VALIDATION_ERROR (normalize FastAPI validation response) |
+| 429 | RATE_LIMITED, QUOTA_EXHAUSTED (Retry-After if known) |
+| 502 | UPSTREAM_INVALID_RESPONSE |
+| 503 | PROVIDER_UNAVAILABLE, STORAGE_UNAVAILABLE |
+| 500 | INTERNAL_ERROR (no stack traces or secrets) |
+
+Async failures use the same error object within job responses. Retry only transient errors with backoff, jitter and bounded attempts; respect upstream retry delays.
+
+## 5. PostgreSQL logical schema
+
+Migration 0002 contains seven application tables named workspaces, repositories, snapshots, source_files, jobs, idempotency_keys and ingestion_usage. Other tables below describe future work. Cleanup currently uses jobs.
+
+UUID primary keys, UTC timestamptz, foreign keys and indexes on all ownership/lookup fields. Use migrations (Alembic). For snapshot-bound children enforce composite foreign keys or equivalent transactional integrity so workspace, repository and snapshot cannot disagree. JSONB for structured findings/metadata, not credentials. All child access via owning workspace joins.
+
+| Table | Essential columns and constraints |
+|---|---|
+| workspaces | id, session_hash UNIQUE, live_enabled, last_seen_at, expires_at, deleted_at |
+| repositories | id, workspace_id FK, owner, name, active_snapshot_id nullable, deleted_at; unique active workspace/owner/name |
+| snapshots | id, workspace_id, repository_id FK, branch nullable, commit_sha nullable, tree_sha nullable, status, coverage_json, summary_json, embedding_version, created_at |
+| source_files | id, snapshot_id FK, path, language, sanitized_text, blob_sha, sanitized, modified, content_hash, line_count, parse_status; UNIQUE(snapshot_id,path) |
+| code_chunks | id, source_file_id FK, snapshot_id FK, symbol, symbol_type, start_line, end_line, content_hash, chunker_version; deterministic ID; source text derived from authoritative file |
+| jobs | id, workspace_id FK, snapshot_id nullable, type, status, stage, input_json, result_json, error_json, attempts, lease_owner, lease_until, next_attempt_at, created_at, updated_at |
+| conversations | id, snapshot_id FK, created_at |
+| messages | id, conversation_id FK, role, content, citations_json, grounding_status, created_at |
+| reviews | id, snapshot_id FK, job_id FK, status, coverage_json, warnings_json |
+| findings | id, review_id FK, source_file_id FK, category, severity, start_line, end_line, evidence, title, explanation, impact, recommendation, confidence, verification_status, provenance_json, dedup_key; UNIQUE(review_id,dedup_key) |
+| patches | id, finding_id FK, snapshot_id FK, diff, digest, applicability_status, approval_status, explanation, graph_thread_id UNIQUE, decided_at |
+| generated_tests | id, snapshot_id FK, source_file_id FK, symbol, code, syntax_status, execution_status, assumptions_json |
+| roadmaps | id, review_id FK, topics_json, created_at |
+| idempotency_keys | workspace_id, repository_id, route, key, body_digest, result_json, expires_at; composite unique |
+| usage_counters | scope, window_start, operation, request_count, reserved_tokens, actual_tokens; composite unique |
+| ingestion_usage | scope PK (global or workspace), bucket UTC hour, count |
+| cleanup_tasks (future, currently represented by jobs) | id, workspace_id, repository_id nullable, snapshot_ids_json, stage, status, attempts, next_attempt_at |
+
+LangGraph checkpoint tables managed by its PostgreSQL checkpointer migrations; graph thread ownership linked to patch record. Delete checkpoints through supported persistence interface; test that cleanup actually removes state. Use restricted database credentials and avoid logging source or secrets. Expiry/deletion must remove associated content, including prompts or checkpoint payloads. Tombstones remain only as long as needed for cleanup.
+
+## 6. Qdrant contract
+
+Collection `wave_code_<embedding_version>` with cosine distance and dimensions taken from configured model. Point ID = deterministic UUID from snapshot, file path, line range, content hash and chunker version. Payload: workspace_id, repository_id, snapshot_id, commit_sha, chunk_id, file_path, start_line, end_line, embedding_version. Do not store credentials. All vector queries/deletes use ownership filters; hydrate source from PostgreSQL and revalidate ownership. Add keyword indexes for workspace/snapshot. Dense retrieval first; lexical identifier search and reciprocal rank fusion after baseline. Never mix embeddings of incompatible models. Old collections removed only after successful migration/cleanup.
+
+## 7. Lifecycle and job orchestration
+
+**Milestone 06 source lifecycle.** Development-only submission and reindex create an ingest job and a queued snapshot. Snapshot states are queued → ingesting → ingested or failed. The branch and SHA fields may be null until resolution. The pin survives retries. A successful source transaction activates an ingested snapshot with embedding_version=source_only, semantic_indexed=false, indexed=0 and null summary. The tree lists retained paths. Coverage includes counts, exclusion reasons, warnings, lines, bytes and retained languages. Reindex requests fresh source even at the same SHA. The upstream /check route and semantic ready state belong to later indexing work.
+
+Optional Idempotency-Key values are 1–128 visible ASCII characters. A hashed key scoped to workspace and route replays the original receipt for up to 24 hours while the repository exists. A changed normalized body returns 409. Keys are capped at 48 times the workspace hourly limit. A duplicate root submission reuses a pending or successful ingestion. Poll the job for current state. Lists use ascending UUID cursors. Deletion fences work on the target and returns 409 if an unrelated job occupies the workspace slot.
+
+Defaults are 4 admissions per workspace and 12 globally per fixed UTC hour (INGESTION_WORKSPACE_PER_HOUR and INGESTION_GLOBAL_PER_HOUR). WORKER_CONCURRENCY=2, WORKER_POLL_SECONDS=5 and WORKER_LEASE_SECONDS=60. The worker applies the GitHub limits per retrieval attempt, disables nested HTTP retries and permits up to MAX_TRANSIENT_RETRIES additional attempts (default two). Rate limits stop the job. Retry delays are in seconds. Persistent deletion retries independently with capped exponential backoff. Download progress counts screened candidates. Persistence progress counts stored files.
+
+Future semantic snapshot lifecycle: queued → indexing → ready / failed; ready becomes outdated when upstream SHA changes; new snapshot on reindex. Keep prior snapshot readable with stale label. Switch active snapshot only after successful indexing. Deletion immediately tombstones repository and blocks all user operations; cleanup worker retries vector, checkpoint and SQL deletion. Cancel/fence active jobs and ensure they cannot recreate data after deletion.
+
+Job: queued → running → succeeded / partial / failed; retryable errors requeue with delay. Expired running leases recovered with bounded attempts. Use PostgreSQL transaction with `FOR UPDATE SKIP LOCKED`, lease renewal and fenced completion. Enforce one active job per workspace (transactional admission) and two global AI jobs. Start worker with FastAPI lifespan; no separate paid worker for V1. Hosted sleep means no guaranteed continuous processing. Reconcile on startup; expose interrupted/queued state. Idempotent writes prevent duplicated chunks/findings on retries; provider calls may still incur repeat usage. Reserve usage before provider calls atomically, reconcile actual consumption afterwards, enforce configured daily global request/token limits.
+
+Patch: generating → invalid OR pending → approved / rejected. Export is separately gated; stale patches not exportable as current changes. Persist checkpoint and approval state; resume with thread ID only after authorization. Make resume idempotent and reconcile after a crash between checkpoint and SQL state updates. No external side effect in an interrupt node before approval.
+
+Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one active job per workspace, two global AI jobs, five chat submissions/minute/workspace, one review/hour/workspace, two transient retries. Max provider context/output tokens and daily global limits must be configured after smoke tests; fail closed until configured. Rate limit session creation and access-code attempts by IP and globally. Day 2 uses a database uniqueness constraint for one active job per workspace. AI limits are future requirements. Keep finite timeouts and bounded deadlines.
+
+## 8. Acceptance tests before frontend integration
+
+- Valid public repository indexes immutable snapshot; invalid/private/oversized repositories fail clearly.
+- GitHub URL parser rejects alternate hosts, credentials, redirects and malformed paths; source filters exclude secrets, binaries and symlinks.
+- Session A cannot access Session B resources or vectors; expired and deleted sessions cannot access data.
+- Reindex switches active snapshot only on success; old findings retain old SHA.
+- Job polling reflects actual progress; restart recovery and partial agent failure do not fabricate success.
+- Duplicate submission is idempotent; quotas enforced under concurrent requests.
+- Chat citations map to retrieved source; unsupported queries abstain.
+- Invalid or duplicated findings are filtered; coverage reflects incomplete scans.
+- Unapproved, stale, invalid or digest-mismatched patch download fails; approved patch export works without GitHub mutation.
+- Test generation reports syntax and not-run status accurately.
+- Learning counts and IDs match eligible findings.
+- Deletion blocks reads immediately and eventually removes vectors, checkpoints and source data; interrupted jobs cannot restore deleted data.
+
+## 9. Open items
+
+See the [Day 2 record](progress/DAY_02.md) for verified providers, schema and HTTP results. All chat, review, fix, test-generation and learning routes are planned. Hosting, account-wide quotas and production latency remain unverified. See [evaluation](EVALUATION.md) for benchmark criteria.
