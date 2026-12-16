@@ -11,6 +11,7 @@ from ..core.errors import ApiError
 from ..database.models import Repository, Snapshot, SourceFile, Workspace
 from ..services import admission, jobs, sessions
 from .schemas import (
+    ChatRequest, ChatReceipt, MessagePage,
     Accepted, RepositoryPage, SnapshotPage, Submission,
     ErrorInfo, ErrorResponse, JobInfo, JobResult, Progress, RepositoryInfo, Revoked,
     SessionCreated, SessionInfo, SnapshotInfo, SnapshotSummary, Unlock,
@@ -114,13 +115,13 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 
 @router.post("/repositories", status_code=202)
 def submit(body: Submission, request: Request, workspace: Current, db: DB, key: Key = None) -> Accepted:
-    """Queue public GitHub source ingestion. An ingested snapshot has no semantic index."""
+    """Queue public GitHub ingestion and local indexing. Poll the same job until publication."""
     return admission.submit(db, workspace.id, request.app.state.settings, key, url=body.url)
 
 
 @router.post("/repositories/{id}/reindex", status_code=202)
 def reindex(id: UUID, request: Request, workspace: Current, db: DB, key: Key = None) -> Accepted:
-    """Request a fresh source snapshot. Semantic indexing is unavailable."""
+    """Build a new snapshot and replace the active index only after validation."""
     return admission.submit(db, workspace.id, request.app.state.settings, key, repository=id)
 
 
@@ -159,6 +160,20 @@ def snapshot(id: UUID, workspace: Current, db: DB) -> SnapshotInfo:
     files = db.scalars(select(SourceFile.path).where(SourceFile.snapshot_id == id).order_by(SourceFile.path))
     return SnapshotInfo(**summary(row).model_dump(), repository_id=row.repository_id,
                         coverage=row.coverage_json, summary=row.summary_json, tree=list(files))
+
+
+@router.post("/chat", status_code=202)
+def ask(body: ChatRequest, request: Request, workspace: Current, db: DB, key: Key = None) -> ChatReceipt:
+    """Queue snapshot-pinned chat. Normal application access remains locked."""
+    from ..services import chat
+    return chat.submit(db, workspace.id, body, key, getattr(request.app.state, "chat_scope", None),
+                       request.app.state.settings.max_chat_per_minute_per_workspace)
+
+
+@router.get("/conversations/{id}/messages")
+def messages(id: UUID, workspace: Current, db: DB, cursor: UUID | None = None, limit: Limit = 20) -> MessagePage:
+    from ..services import chat
+    return chat.page(db, workspace.id, id, cursor, limit)
 
 
 @router.get("/jobs/{id}")

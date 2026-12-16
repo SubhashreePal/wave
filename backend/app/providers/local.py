@@ -60,6 +60,22 @@ class FastEmbedProvider:
                 raise ProviderError("local_inference_failed") from None
         return validate_vector(values, self.dimension)
 
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        """One bounded CPU batch. Call in a worker thread."""
+        from ..services.chunking import LIMIT, count_tokens
+
+        if not 1 <= len(texts) <= 16 or any(not t.strip() or count_tokens(t) > LIMIT for t in texts):
+            raise ProviderError("invalid_input")
+        self.load()
+        with self._lock:
+            try:
+                vectors = [v.tolist() for v in self._model.passage_embed(texts, batch_size=len(texts))]
+            except Exception:
+                raise ProviderError("local_inference_failed") from None
+        if len(vectors) != len(texts):
+            raise ProviderError("invalid_response")
+        return [validate_vector(v, self.dimension) for v in vectors]
+
     async def embed(self, text: str, task: Task) -> Result[list[float]]:
         if task not in ("RETRIEVAL_DOCUMENT", "RETRIEVAL_QUERY") or not text.strip():
             raise ProviderError("invalid_input")

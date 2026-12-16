@@ -58,7 +58,7 @@ async def fetch(client, **kwargs):
 
 def worker(app, download=fetch):
     return Worker(app.state.transaction, Mock(), app.state.settings,
-                  github=GitHubSettings(_env_file=None, github_token=None), fetch=download)
+                  github=GitHubSettings(_env_file=None, github_token=None), fetch=download, index_sources=False)
 
 
 async def test_auth(app):

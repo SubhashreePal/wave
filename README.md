@@ -4,15 +4,15 @@
 
 WAVE helps students, junior developers and open-source contributors explore public Python repositories. The long-term goal is to connect evidence from real code to review, guided fixes, tests and learning.
 
-> **Day 2 of 7 — Source ingestion verified.** A local session can submit a public Python repository, poll the worker, inspect a pinned snapshot and delete it. Semantic indexing is pending.
+> **Day 3 of 7 — Integrated evaluation checkpoint.** Controlled verification answers questions from screened source with commit-pinned citations. Live AI remains disabled on the normal server.
 
 Project duration: 14–20 December 2026 · Product owner: Subhashree Pal
 
 ## What WAVE is
 
-**Available today** — A local FastAPI backend with 14 documented operations and 172 passing tests. The worker stores screened source at a specific Git commit. The API exposes file paths, coverage and job state. No API route calls an AI model.
+**Available today** — A local FastAPI backend with 16 documented operations. The worker stores screened source at a specific Git commit. The API exposes file paths, coverage and job state. The worker uses local FastEmbed. The chat API requires a scoped provider available only inside the opt-in smoke process.
 
-The MVP roadmap has six modules. Only the source ingestion foundation of the first module is implemented.
+The MVP roadmap has six modules. The first module has ingestion, source analysis, chunking and dense search in place.
 
 1. **Repository Intelligence** — index a public GitHub repository, map its structure and summarize its architecture.
 2. **Repository Chat** — answer questions from actual code, with file and line citations.
@@ -37,28 +37,29 @@ The MVP roadmap has six modules. Only the source ingestion foundation of the fir
 | [PRD.md](docs/PRD.md) | Product requirements v1.2 | Partially implemented |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design and implementation constraints | Partially implemented |
 | [API_CONTRACT.md](docs/API_CONTRACT.md) | API contracts, database schemas and job lifecycle | Partially implemented |
-| [EVALUATION.md](docs/EVALUATION.md) | Detailed evaluation specification | Written; not executed |
+| [EVALUATION.md](docs/EVALUATION.md) | Detailed evaluation specification | Preliminary retrieval and chat results |
 | [AGENTS.md](AGENTS.md) | Development instructions and constraints for Codex | Written |
 | [Day 2 completion](docs/progress/DAY_02.md) | Decisions, QA and measured limitations | Verified development baseline |
-| [Day 3 handoff](docs/progress/DAY_03_HANDOFF.md) | Parsing, indexing, retrieval and evaluation | Planned |
+| [Day 3 results](docs/progress/DAY_03.md) | Analysis, indexing, chat and QA | 213 tests passed |
+| [Day 4 handoff](docs/progress/DAY_04_HANDOFF.md) | Review orchestration and static analysis | Planned |
 
 ## Backend architecture and stack
 
 | Layer | Day 2 implementation |
 |---|---|
 | HTTP | Python, FastAPI, Uvicorn and Pydantic. Anonymous HttpOnly session cookie and restricted origins |
-| Storage | Neon PostgreSQL via SQLAlchemy and Psycopg. Alembic revision 0002, seven application tables |
+| Storage | Neon PostgreSQL via SQLAlchemy and Psycopg. Alembic revision 0004, ten application tables |
 | Worker | In-process polling, PostgreSQL leases and stale-write protection |
 | GitHub | HTTPX read-only REST requests, commit and blob verification, screened text |
 | Embeddings | FastEmbed on CPU, BAAI/bge-small-en-v1.5, 384 dimensions |
 | Vector storage | One persistent Qdrant Local client, cosine similarity, verified with synthetic vectors |
-| Generation | GroqCloud openai/gpt-oss-120b adapter verified separately on synthetic prompts |
+| Generation | GroqCloud openai/gpt-oss-120b verified with screened public evidence in the controlled chat smoke |
 
-A submission transaction creates the repository, snapshot and job. The API returns HTTP 202. The worker fetches public source outside the transaction and publishes the screened files and active snapshot together. Poll the job every 2–5 seconds. A successful snapshot is `ingested` with `semantic_indexed=false`. Reindex currently requests fresh source. Deletion hides data immediately and schedules scoped removal.
+A submission transaction creates the repository, snapshot and job. The API returns HTTP 202. The worker fetches public source outside the transaction and stores the screened files, then indexes them under the same job ID. Poll the job every 2–5 seconds. A successful snapshot is `ready` with `semantic_indexed=true`. The previous index stays active until the new one passes validation. Reindex currently requests fresh source. Deletion hides data immediately and schedules scoped removal.
 
 ## Current limitations
 
-- No AST extraction, repository embeddings, semantic search, RAG, reviews, agents, generated fixes or tests, learning reports or frontend. The upstream freshness route is deferred.
+- No public search endpoint, unrestricted chat, reviews, agents, generated fixes or tests, learning reports or frontend. The upstream freshness route is deferred.
 - Application AI remains disabled. Hosting, account-wide quotas and combined server plus model memory remain unverified. No deployment is active.
 - Run one server process. The worker needs a running backend. Qdrant Local requires persistent storage. Qdrant Cloud remains a possible future deployment choice.
 - Only submit public repositories. Screening can miss secrets. Eligible text is stored in Neon. WAVE does not execute repository code or send it to an AI service during ingestion.
@@ -82,13 +83,12 @@ Days 1 and 2 are complete. Later days are planned and require product-owner appr
 
 Use Windows PowerShell in the WAVE root with Git, Python 3.14 x64 (tested on 3.14.2), pip and an existing Neon development database. The backend does not require Node.js, Docker or a separate Qdrant server. Package installation, model download, Neon access and live checks need network access at their respective steps.
 
-### 1. Install and test
+### 1. Install and configure
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 .\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -m pytest backend -q
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
@@ -105,9 +105,17 @@ The default tests use mocks and temporary stores. Edit only the ignored root `.e
 | GITHUB_TOKEN | Optional read-only public access. Blank uses anonymous quota |
 | EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSION | fastembed, BAAI/bge-small-en-v1.5, 384. No embedding key |
 | LLM_PROVIDER, LLM_MODEL | groq, openai/gpt-oss-120b. LLM_API_KEY is needed only for an authorized remote provider check |
-| LIVE_AI_ENABLED | Keep false. Production proxy, demo and future usage settings grant no local AI access |
+| CHAT_MIN_SCORE | Provisional cosine floor for chat evidence, default 0.60 |
+| LIVE_AI_ENABLED | Keep false. Local indexing works independently of the remote AI gate |
 
 Keep the other [template defaults](.env.example) for local development. Session tokens are generated per session. No workspace secret is required.
+
+Indexing and Day 3 tests require the pinned FastEmbed cache. On a fresh checkout, populate the cache once with `.\.venv\Scripts\python.exe -m backend.app.embedding_smoke --download` (downloads the model and checks synthetic inference). Tests never download files.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_structure.py backend/tests/test_semantic.py -q -s
+.\.venv\Scripts\python.exe -m pytest backend -q
+```
 
 ### 3. Initialize storage and start the backend
 
@@ -133,9 +141,31 @@ Use the following commands individually. Run storage and HTTP checks with the no
 | `.\.venv\Scripts\python.exe -m backend.app.database_smoke --live` | Cached model, rollback-only Neon checks and scoped Qdrant persistence |
 | `.\.venv\Scripts\python.exe -m backend.app.session_smoke --live` | Rollback-only Neon session and ownership checks |
 | `.\.venv\Scripts\python.exe -m backend.app.github_smoke --live` | GitHub retrieval in memory |
-| `.\.venv\Scripts\python.exe -m backend.app.ingestion_smoke --live` | ASGI submission, real storage and GitHub, temporary workspace cleanup |
+| `.\.venv\Scripts\python.exe -m backend.app.ingestion_smoke --live` | ASGI submission, GitHub, Neon, local indexing, four searches and scoped cleanup |
 | `.\.venv\Scripts\python.exe -m backend.app.http_smoke --live` | Real loopback HTTP and two successive Uvicorn processes |
 | `.\.venv\Scripts\python.exe -m backend.app.provider_smoke --live --provider groq` | Separately authorized synthetic Groq check using account quota |
+
+## Preliminary evaluation
+
+[Reproduce the local run and inspect results](evaluation/results/README.md). Both synthetic fixtures together yielded 22/22 required spans across 20 answerable questions (Recall@5 100%, MRR@5 0.9375). Four of six unsupported questions retained candidates above the provisional 0.60 floor. Two live answers covered one injection attempt and one unsupported premise. Annotations await owner review. These small samples do not establish general reliability.
+
+## Day 3 repository chat
+
+Run offline tests with `.\.venv\Scripts\python.exe -m pytest backend/tests/test_chat.py -q`. The normal server rejects live generation. For a separately authorized live verification, stop the local server and run `.\.venv\Scripts\python.exe -m backend.app.chat_smoke --live` with the configured Groq key and available quota. This command ingests pypa/sampleproject once and sends up to four questions with screened public source excerpts to Groq. Screening can miss secrets. It uses the existing daily CLI budget, creates temporary sessions and removes their records and vectors. Keep `LIVE_AI_ENABLED=false`.
+
+The [chat contract](docs/API_CONTRACT.md#chat) uses POST /api/v1/chat, GET /api/v1/jobs/{id} and GET /api/v1/conversations/{id}/messages. The server verifies evidence again before publishing a reply. Valid references establish provenance. They cannot establish that every claim follows from the code.
+
+On 16 December 2026 the controlled run at commit `621e4974ca25ce531773def586ba3ed8e736b3fc` returned citations for add_one, its test and the Nox lint configuration. The customer invoice database question produced insufficient evidence with no citations. Four Groq requests used 1,515 reported tokens. Retrieval took 1,061–1,334 ms per question and generation took 760–1,233 ms. Each foreign conversation read returned 404. These are smoke observations. Formal RAG evaluation remains pending.
+
+## Day 3 semantic indexing
+
+The worker uses CPU batches of up to 16 with the pinned BGE Small model. SQL stores chunk ownership, line ranges and character offsets. Qdrant Local stores 384-dimensional vectors. Keep its directory on persistent storage. The internal `services.semantic.search` service verifies each result against SQL before returning text. See [publication and retrieval](docs/ARCHITECTURE.md#day-3-milestone-02-publication-and-search).
+
+On 16 December 2026 the ASGI smoke indexed 7 retained files at pypa/sampleproject commit `621e4974ca25ce531773def586ba3ed8e736b3fc`. Five Python files parsed and two used text chunking. The 16 SQL chunks matched 16 Qdrant points. The largest input used 505 tokens. Indexing took 14.338 s including cold model loading. Process RSS grew from 196.0 to 329.7 MiB and peaked at 406.3 MiB. Four searches including Neon authorization and hydration took 1.126–1.443 s each. Top hits were `add_one`, `TestSimple.test_add_one`, `main` and a span of `pyproject.toml`. These are smoke observations only. The foreign workspace was denied and temporary records and vectors were removed.
+
+## Day 3 source analysis
+
+The [analysis services](docs/ARCHITECTURE.md#3-ast-parsing-and-code-aware-chunking) run on demand. The eight-file synthetic fixture yielded eight symbols and 27 chunks across 394 physical lines. All 23,775 stored characters were recovered in order. The maximum encoded input was 485 tokens. Four Python files parsed (including one empty file), two used explicit text fallback and two were documentation or manifests. These checks measure source preservation and token safety only.
 
 ## Day 2 verification notes
 
@@ -179,7 +209,7 @@ In [local Swagger](http://127.0.0.1:8000/docs) select **Try it out** and **Execu
 1. POST /api/v1/sessions with no body. The browser manages the HttpOnly cookie.
 2. POST /api/v1/repositories with `{"url":"https://github.com/pypa/sampleproject"}` and a fresh Idempotency-Key. Keep the three IDs in the 202 response.
 3. GET /api/v1/jobs/{id} every 2–5 seconds until succeeded or failed. On failure inspect the safe error code. Respect any retry delay.
-4. GET /api/v1/repositories, /api/v1/repositories/{id}, /api/v1/repositories/{id}/snapshots and /api/v1/snapshots/{id}. Use the matching IDs. Check the commit, retained paths, coverage and `semantic_indexed=false`.
+4. GET /api/v1/repositories, /api/v1/repositories/{id}, /api/v1/repositories/{id}/snapshots and /api/v1/snapshots/{id}. Use the matching IDs. Check the commit, retained paths, coverage and `semantic_indexed=true` after success.
 5. DELETE /api/v1/repositories/{id}, confirm its GET returns 404 and poll the returned cleanup job. DELETE /api/v1/sessions/me last. The revoked session cannot poll its own cleanup.
 
 **15 December 2026 observations.** Alembic 0002 matched Neon. 163 offline tests passed and pip check found no broken requirements. The explicit ASGI smoke used two temporary sessions, real GitHub, Neon and local Qdrant. The worker persisted commit `621e4974ca25ce531773def586ba3ed8e736b3fc` with 7 of 12 files (5 Python, 2 text), 10,621 bytes, 278 lines, 3 unsupported types, 2 ignored-directory exclusions and zero indexed files. All stored hashes, line counts and blob identities matched. GitHub reported 38 remaining after 11 requests. Counts and quota can change. Three foreign reads returned 404. Repository deletion left the other session intact. Scoped vector count and remaining test records were zero after cleanup. No repository embeddings were created. A temporary local Qdrant test verified removal of a matching synthetic point while preserving two controls. A separate two-connection Neon check confirmed one winning lease, renewal, expired takeover and stale-write rejection.

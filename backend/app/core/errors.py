@@ -13,6 +13,7 @@ ERRORS = {
     "INVALID_ORIGIN": (403, "Request origin is not allowed."),
     "LIVE_ACCESS_REQUIRED": (403, "Live access is disabled."),
     "RESOURCE_NOT_FOUND": (404, "Resource not found."),
+    "SNAPSHOT_NOT_READY": (409, "Complete screened snapshot required."),
     "JOB_ALREADY_ACTIVE": (409, "A job is already active in this workspace."),
     "VALIDATION_ERROR": (422, "Request validation failed."),
     "RATE_LIMITED": (429, "Too many requests. Try again later."),

@@ -71,7 +71,7 @@ def submit(db: Session, workspace: UUID, settings: Settings, key: str | None, *,
     existing = None
     if repo and not repository:
         existing = db.scalar(select(Job).join(Snapshot, Snapshot.id == Job.snapshot_id).where(
-            Job.workspace_id == workspace, Snapshot.repository_id == repo.id, Job.type == "ingest",
+            Job.workspace_id == workspace, Snapshot.repository_id == repo.id, Job.type.in_(("ingest", "index")),
             Job.status.in_((*jobs.ACTIVE, "succeeded"))).order_by(Job.created_at.desc()).limit(1))
     if existing:
         job = existing

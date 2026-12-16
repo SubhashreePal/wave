@@ -5,6 +5,8 @@ import logging
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..core.config import GitHubSettings
+from ..core.errors import ApiError
+from ..providers.base import ProviderError
 from . import ingestion as ops
 from .github import GitHubClient, GitHubError
 from .retrieval import retrieve
@@ -13,7 +15,8 @@ log = logging.getLogger(__name__)
 
 
 class Worker:
-    def __init__(self, transaction, storage, settings, *, scope=None, github=None, fetch=retrieve):
+    def __init__(self, transaction, storage, settings, *, scope=None, github=None, fetch=retrieve, index_sources=True,
+                 chat_scope=None, chat_provider=None):
         self.transaction = transaction
         self.storage = storage
         self.settings = settings
@@ -23,6 +26,9 @@ class Worker:
         # One retry budget at job level. Never multiply it by transport retries.
         self.github = self.github.model_copy(update={"max_transient_retries": 0})
         self.fetch = fetch
+        self.chat_scope = chat_scope
+        self.chat_provider = chat_provider
+        self.index_sources = index_sources
         self.stop = asyncio.Event()
         self.active = set()
 
@@ -39,10 +45,10 @@ class Worker:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
 
-    async def call(self, fn, *args):
+    async def call(self, fn, *args, **kwargs):
         def execute():
             with self.transaction() as db:
-                return fn(db, *args)
+                return fn(db, *args, **kwargs)
         # Cancelling an await does not stop its thread. Drain its bounded SQL
         # transaction before closing the shared engine or local vector client.
         task = asyncio.create_task(asyncio.to_thread(execute))
@@ -84,24 +90,35 @@ class Worker:
         await report("persisting_source", None, 0, len(data.files))
         return data
 
-    async def ingest(self, ticket):
+    async def leased(self, ticket, operation):
         heartbeat = asyncio.create_task(self.heartbeat(ticket))
-        download = asyncio.create_task(self.download(ticket))
+        work = asyncio.create_task(operation)
         try:
-            done, _ = await asyncio.wait((heartbeat, download), return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait((heartbeat, work), return_when=asyncio.FIRST_COMPLETED)
             if heartbeat in done:
                 heartbeat.result()
-            data = download.result()
+            return work.result()
         finally:
             heartbeat.cancel()
-            download.cancel()
-            await asyncio.gather(heartbeat, download, return_exceptions=True)
-        await self.call(ops.persist, ticket, data)
+            work.cancel()
+            await asyncio.gather(heartbeat, work, return_exceptions=True)
 
     async def process(self, ticket):
         try:
             if ticket.kind == "ingest":
-                await self.ingest(ticket)
+                data = await self.leased(ticket, self.download(ticket))
+                await self.call(ops.persist, ticket, data, index_sources=self.index_sources)
+            elif ticket.kind == "chat":
+                from . import chat
+                async with asyncio.timeout(90):
+                    return await self.leased(ticket, chat.run(self, ticket))
+            elif ticket.kind == "index":
+                from . import semantic
+                if ticket.discard:
+                    await self.call(semantic.discard, ticket, self.storage)
+                else:
+                    async with asyncio.timeout(600):
+                        await self.leased(ticket, semantic.build(self, ticket))
             else:
                 await self.call(ops.purge, ticket, self.storage)
             return
@@ -109,11 +126,27 @@ class Worker:
             return
         except GitHubError as exc:
             code, delay = exc.code, exc.retry_after
+        except ProviderError as exc:
+            code, delay = "EMBEDDING_FAILED", None
+            if ticket.kind == "chat":
+                code = {"rate_limited": "RATE_LIMITED", "daily_budget_exhausted": "QUOTA_EXHAUSTED"}.get(
+                    str(exc), "PROVIDER_UNAVAILABLE")
+        except (ValueError, ApiError) as exc:
+            code, delay = ("INVALID_INPUT" if ticket.kind == "index" else "INTERNAL_ERROR"), None
+            if ticket.kind == "chat" and isinstance(exc, ApiError) and exc.code == "LIVE_ACCESS_REQUIRED":
+                code = exc.code
         except Exception as exc:
             storage = isinstance(exc, SQLAlchemyError) or ticket.kind != "ingest"
             code, delay = ("STORAGE_UNAVAILABLE" if storage else "INTERNAL_ERROR"), None
         try:
-            await self.call(ops.fail, ticket, code, self.retries, delay)
+            if ticket.kind == "chat":
+                from . import chat
+                await self.call(chat.fail, ticket, code)
+            elif ticket.kind == "index":
+                from . import semantic
+                await self.call(semantic.failed, ticket, self.retries, code)
+            else:
+                await self.call(ops.fail, ticket, code, self.retries, delay)
         except ops.LostLease:
             pass
         except Exception:

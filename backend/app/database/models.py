@@ -76,7 +76,32 @@ class SourceFile(Record, Base):
     parse_status: Mapped[str]
     __table_args__ = (
         UniqueConstraint("snapshot_id", "path"),
+        UniqueConstraint("snapshot_id", "id", name="uq_source_snapshot_id"),
         CheckConstraint("line_count >= 0", name="nonnegative_lines"),
+    )
+
+
+class CodeChunk(Base):
+    """Source, snapshot and repository own immutable file and commit metadata."""
+    __tablename__ = "code_chunks"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    snapshot_id: Mapped[UUID]
+    source_file_id: Mapped[UUID]
+    symbol: Mapped[str | None]
+    symbol_type: Mapped[str | None]
+    start_line: Mapped[int]
+    end_line: Mapped[int]
+    start_offset: Mapped[int]
+    end_offset: Mapped[int]
+    content_hash: Mapped[str]
+    chunker_version: Mapped[str]
+    token_count: Mapped[int]
+    __table_args__ = (
+        ForeignKeyConstraint(["snapshot_id", "source_file_id"], ["source_files.snapshot_id", "source_files.id"],
+                             ondelete="CASCADE", name="fk_chunk_source"),
+        UniqueConstraint("snapshot_id", "source_file_id", "start_offset", name="uq_chunk_start"),
+        CheckConstraint("start_line >= 1 AND end_line >= start_line AND start_offset >= 0 "
+                        "AND end_offset > start_offset AND token_count BETWEEN 1 AND 512", name="chunk_bounds"),
     )
 
 
@@ -103,6 +128,22 @@ class Job(Record, Base):
         Index("uq_active_job", "workspace_id", unique=True,
               postgresql_where=text("status IN ('queued','running')")),
     )
+
+
+class Conversation(Record, Base):
+    __tablename__ = "conversations"
+    snapshot_id: Mapped[UUID] = mapped_column(ForeignKey("snapshots.id", ondelete="CASCADE"), index=True)
+
+
+class Message(Record, Base):
+    __tablename__ = "messages"
+    conversation_id: Mapped[UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    role: Mapped[str]
+    content: Mapped[str]
+    citations_json: Mapped[dict] = mapped_column(default=dict)
+    grounding_status: Mapped[str | None]
+    __table_args__ = (UniqueConstraint("conversation_id", "position", name="uq_message_position"),)
 
 
 class IdempotencyKey(Base):

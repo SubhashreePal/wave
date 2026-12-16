@@ -8,21 +8,24 @@ from uuid import UUID, uuid4
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
-from ..database.models import IdempotencyKey, IngestionUsage, Job, Repository, Snapshot, SourceFile, Workspace
+from ..database.models import CodeChunk, Conversation, Message, IdempotencyKey, IngestionUsage, Job, Repository, Snapshot, SourceFile, Workspace
 from . import jobs, sessions
 from .github import GitHubError
 from .retrieval import Retrieval
 
-TYPES = ("ingest", "repo_cleanup", "cleanup")
+TYPES = ("ingest", "index", "chat", "repo_cleanup", "cleanup")
 MESSAGES = {
     "REPOSITORY_INACCESSIBLE": "Public repository unavailable.",
     "UNSUPPORTED_LANGUAGE": "No usable Python source.",
     "REPOSITORY_TOO_LARGE": "Repository exceeds ingestion limits.",
     "RATE_LIMITED": "GitHub rate limit reached.",
     "UPSTREAM_INVALID_RESPONSE": "GitHub data could not be verified.",
-    "PROVIDER_UNAVAILABLE": "GitHub unavailable.",
+    "PROVIDER_UNAVAILABLE": "Provider unavailable.",
+    "QUOTA_EXHAUSTED": "Provider budget exhausted.",
+    "LIVE_ACCESS_REQUIRED": "Live AI disabled.",
     "STORAGE_UNAVAILABLE": "Storage unavailable.",
-    "INTERNAL_ERROR": "Ingestion failed.",
+    "INTERNAL_ERROR": "Repository processing failed.",
+    "INDEX_FAILED": "Local semantic indexing failed.",
 }
 
 
@@ -38,6 +41,7 @@ class Claim:
     kind: str
     url: str | None = None
     pinned: tuple[str, str, str] | None = None
+    discard: bool = False
 
 
 def now(db):
@@ -71,8 +75,13 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
         or_((Job.type == "cleanup") & Workspace.deleted_at.is_not(None),
             ((Job.type != "cleanup") & Workspace.deleted_at.is_(None) & (Workspace.expires_at > current)
              & (Workspace.last_seen_at > current - sessions.IDLE))))
+    if running >= settings.max_global_ai_jobs:
+        active_chat = db.scalar(select(func.count()).select_from(Job).where(
+            Job.type == "chat", Job.status == "running", Job.lease_until > current))
+        if active_chat >= settings.max_global_ai_jobs:
+            query = query.where(Job.type != "chat")
     if settings.production:
-        query = query.where(Job.type != "ingest")
+        query = query.where(Job.type.not_in(("ingest", "index")))
     if scope is not None:
         query = query.where(Job.workspace_id.in_(scope))
     pair = db.execute(query.order_by(Job.created_at).limit(1).with_for_update(skip_locked=True)).first()
@@ -80,15 +89,17 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
         return None
     job, workspace = pair
     url = pinned = None
-    if job.type == "ingest":
+    if job.type in ("ingest", "index"):
+        states = ("queued", "ingesting") if job.type == "ingest" else ("indexing",)
         snapshot = db.scalar(jobs.snapshots(workspace.id).where(
-            Snapshot.id == job.snapshot_id, Snapshot.status.in_(("queued", "ingesting"))))
+            Snapshot.id == job.snapshot_id, Snapshot.status.in_(states)))
         if snapshot is None:
             # A malformed oldest row must not roll back every subsequent poll.
             job.status, job.stage = "failed", "invalid_target"
             job.lease_owner = job.lease_until = None
             job.error_json = error("INTERNAL_ERROR", False, {"reason": "invalid_target"})
             return None
+    if job.type == "ingest":
         if job.attempts >= retries + 1:
             snapshot.status = job.status = "failed"
             job.stage = "interrupted"
@@ -100,13 +111,28 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
         url = f"https://github.com/{repo.owner}/{repo.name}"
         if snapshot.commit_sha:
             pinned = snapshot.branch, snapshot.commit_sha, snapshot.tree_sha
+    if job.type == "chat" and job.attempts:
+        # An interrupted external generation may already have been charged.
+        job.status, job.stage = "failed", "interrupted"
+        job.lease_owner = job.lease_until = None
+        job.error_json = error("PROVIDER_UNAVAILABLE", False, {"reason": "lease_expired"})
+        return None
+    if job.type == "index" and job.attempts >= retries + 1 and not job.input_json.get("discard"):
+        job.input_json = {"discard": error("INDEX_FAILED", False, {"reason": "lease_expired"})}
+    discard = bool(job.input_json.get("discard")) and job.type == "index"
     job.attempts += 1
     job.lease_owner = str(uuid4())
     job.lease_until = current + timedelta(seconds=settings.worker_lease_seconds)
     job.status = "running"
     job.stage = "fetching_metadata" if url else "cleaning"
-    job.next_attempt_at = job.error_json = job.result_json = None
-    return Claim(workspace.id, job.id, job.lease_owner, job.type, url, pinned)
+    if job.type == "chat":
+        job.stage = "retrieving"
+    if job.type == "index":
+        job.stage = "discarding" if discard else "analyzing"
+    job.next_attempt_at = job.error_json = None
+    if not discard:
+        job.result_json = None
+    return Claim(workspace.id, job.id, job.lease_owner, job.type, url, pinned, discard)
 
 
 def fence(db, ticket):
@@ -160,7 +186,7 @@ def finish(job, result):
     job.lease_owner = job.lease_until = None
 
 
-def persist(db, ticket, data: Retrieval):
+def persist(db, ticket, data: Retrieval, *, index_sources=False):
     job = fence(db, ticket)
     snapshot = target(db, job)
     repo = db.get(Repository, snapshot.repository_id)
@@ -181,6 +207,10 @@ def persist(db, ticket, data: Retrieval):
         "warnings": data.warnings, "indexed": 0, "skipped": data.coverage.excluded, "failed": 0,
         "languages": dict(Counter(f.language or "Text" for f in data.files))}
     snapshot.status = "ingested"
+    if index_sources:
+        from .semantic import schedule
+        schedule(job, snapshot)
+        return
     repo.active_snapshot_id = snapshot.id
     count = len(data.files)
     finish(job, progress(count, count) | {"type": "snapshot", "id": str(snapshot.id)})
@@ -239,6 +269,10 @@ def purge(db, ticket, storage):
     db.execute(update(Repository).where(Repository.id.in_(repos)).values(active_snapshot_id=None))
     db.execute(delete(IdempotencyKey).where(IdempotencyKey.workspace_id == workspace,
                                              IdempotencyKey.repository_id.in_(repos)))
+    conversations = select(Conversation.id).where(Conversation.snapshot_id.in_(snapshots))
+    db.execute(delete(Message).where(Message.conversation_id.in_(conversations)))
+    db.execute(delete(Conversation).where(Conversation.snapshot_id.in_(snapshots)))
+    db.execute(delete(CodeChunk).where(CodeChunk.snapshot_id.in_(snapshots)))
     db.execute(delete(SourceFile).where(SourceFile.snapshot_id.in_(snapshots)))
     db.execute(delete(Job).where(Job.workspace_id == workspace, Job.snapshot_id.in_(snapshots)))
     db.execute(delete(Snapshot).where(Snapshot.id.in_(snapshots)))

@@ -1,0 +1,1905 @@
+{
+  "start": "2026-12-16T05:56:43.502082+00:00",
+  "runtime": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.2 (tags/v3.14.2:df79316, Dec  5 2025, 17:18:21) [MSC v.1944 64 bit (AMD64)]",
+  "versions": {
+    "fastembed": "0.10.0",
+    "qdrant-client": "1.20.1",
+    "groq": "1.7.0",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.23.3"
+  },
+  "annotation_hash": "77c2f4b26235e6c8806b983d93c359d2a5d8cc510ff9706472251e88a93792bd",
+  "preliminary": true,
+  "live": true,
+  "system_hash": "58a00d2a220c842081fbd8f34d161105bfad7b9fbb1ed32b3d44705c589dc5fd",
+  "model": {
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+    "embedding_version": "bge_small_en_v1_5_onnx_q_aa8f8b060edb00e03bfdd08813a2949946c8ba55_384"
+  },
+  "threshold": 0.6,
+  "chunker": "source-v1",
+  "fixtures": [
+    {
+      "name": "development",
+      "commit": "2c1dcf3f307e7e154cf0b154b0ae7e3236a81995",
+      "indexing_ms": 1758,
+      "coverage": {
+        "tree_complete": true,
+        "total_files": 5,
+        "eligible": 5,
+        "included": 5,
+        "excluded": 0,
+        "included_bytes": 1042,
+        "lines": 51,
+        "exclusion_reasons": {},
+        "warnings": [],
+        "indexed": 5,
+        "skipped": 0,
+        "failed": 0,
+        "languages": {
+          "Text": 2,
+          "Python": 3
+        },
+        "chunks": 14,
+        "indexed_chunks": 14,
+        "parse_status": {
+          "text": 2,
+          "parsed": 3
+        }
+      },
+      "dense": {
+        "n": 10,
+        "recall": 1.0,
+        "mrr": 0.925,
+        "hit": 1,
+        "negative": 3,
+        "empty_negative": 0,
+        "mean_ms": 33.72461538461538
+      },
+      "filtered": {
+        "n": 10,
+        "recall": 1.0,
+        "mrr": 0.925,
+        "hit": 1,
+        "negative": 3,
+        "empty_negative": 0,
+        "mean_ms": 33.72461538461538
+      },
+      "calls": 0,
+      "rows": [
+        {
+          "id": "D01",
+          "question": "When is shipping free and what is charged otherwise?",
+          "ms": 36.19,
+          "top": [
+            {
+              "score": 0.7090001161709836,
+              "chunk_id": "b6290442-09fa-5149-927d-449cadc3a8d1",
+              "file_path": "pricing.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 91,
+              "end_offset": 151
+            },
+            {
+              "score": 0.6675160514834952,
+              "chunk_id": "da40beda-2fa5-5cd8-8834-fd9792ab4759",
+              "file_path": "pricing.py",
+              "start_line": 21,
+              "end_line": 23,
+              "start_offset": 343,
+              "end_offset": 444
+            },
+            {
+              "score": 0.6585987237180115,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            },
+            {
+              "score": 0.6453566107105517,
+              "chunk_id": "e829f990-903c-58fd-a753-731941e1604e",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 147
+            },
+            {
+              "score": 0.6204652358813065,
+              "chunk_id": "42de3ea3-3c06-569c-a23f-bef35b66822d",
+              "file_path": "receipt.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 27
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D02",
+          "question": "Which values does subtotal sum from?",
+          "ms": 32.07,
+          "top": [
+            {
+              "score": 0.8181284973172722,
+              "chunk_id": "ce16c426-2684-5566-b7a3-d11ca01aea83",
+              "file_path": "pricing.py",
+              "start_line": 4,
+              "end_line": 7,
+              "start_offset": 30,
+              "end_offset": 91
+            },
+            {
+              "score": 0.7240022685320268,
+              "chunk_id": "da40beda-2fa5-5cd8-8834-fd9792ab4759",
+              "file_path": "pricing.py",
+              "start_line": 21,
+              "end_line": 23,
+              "start_offset": 343,
+              "end_offset": 444
+            },
+            {
+              "score": 0.6406361349197279,
+              "chunk_id": "05ce5980-961d-5259-8734-3652b8f628d3",
+              "file_path": "checks.py",
+              "start_line": 10,
+              "end_line": 11,
+              "start_offset": 140,
+              "end_offset": 204
+            },
+            {
+              "score": 0.6172273610766098,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.6111239984092391,
+              "chunk_id": "d685b1cd-2d6d-5c0f-948a-dae3f7673761",
+              "file_path": "checks.py",
+              "start_line": 5,
+              "end_line": 9,
+              "start_offset": 59,
+              "end_offset": 140
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D03",
+          "question": "How does Cart.add handle a negative price?",
+          "ms": 32.59,
+          "top": [
+            {
+              "score": 0.868970851063075,
+              "chunk_id": "d9bcf847-59c0-55e2-b4fa-48a63ddb2454",
+              "file_path": "pricing.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 213,
+              "end_offset": 343
+            },
+            {
+              "score": 0.7437427037665327,
+              "chunk_id": "da40beda-2fa5-5cd8-8834-fd9792ab4759",
+              "file_path": "pricing.py",
+              "start_line": 21,
+              "end_line": 23,
+              "start_offset": 343,
+              "end_offset": 444
+            },
+            {
+              "score": 0.7343835225382429,
+              "chunk_id": "6b038dbb-4836-5e45-a4e2-e259b7faee7f",
+              "file_path": "pricing.py",
+              "start_line": 13,
+              "end_line": 15,
+              "start_offset": 163,
+              "end_offset": 213
+            },
+            {
+              "score": 0.7207876880142201,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.720728545896898,
+              "chunk_id": "2e2dfcf6-360c-5a5e-97c5-4335238afec8",
+              "file_path": "pricing.py",
+              "start_line": 12,
+              "end_line": 12,
+              "start_offset": 151,
+              "end_offset": 163
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D04",
+          "question": "How does Cart.total compute the final cost?",
+          "ms": 35.04,
+          "top": [
+            {
+              "score": 0.835008250015143,
+              "chunk_id": "da40beda-2fa5-5cd8-8834-fd9792ab4759",
+              "file_path": "pricing.py",
+              "start_line": 21,
+              "end_line": 23,
+              "start_offset": 343,
+              "end_offset": 444
+            },
+            {
+              "score": 0.7886564842641748,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.7585695796430807,
+              "chunk_id": "2e2dfcf6-360c-5a5e-97c5-4335238afec8",
+              "file_path": "pricing.py",
+              "start_line": 12,
+              "end_line": 12,
+              "start_offset": 151,
+              "end_offset": 163
+            },
+            {
+              "score": 0.7565082161342858,
+              "chunk_id": "6b038dbb-4836-5e45-a4e2-e259b7faee7f",
+              "file_path": "pricing.py",
+              "start_line": 13,
+              "end_line": 15,
+              "start_offset": 163,
+              "end_offset": 213
+            },
+            {
+              "score": 0.7530508065768451,
+              "chunk_id": "ce16c426-2684-5566-b7a3-d11ca01aea83",
+              "file_path": "pricing.py",
+              "start_line": 4,
+              "end_line": 7,
+              "start_offset": 30,
+              "end_offset": 91
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D05",
+          "question": "Which module supplies Decimal?",
+          "ms": 32.84,
+          "top": [
+            {
+              "score": 0.826043878479361,
+              "chunk_id": "7af829fb-1f2c-5f59-b1cb-7ee52b885f0e",
+              "file_path": "pricing.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 30
+            },
+            {
+              "score": 0.736126696152785,
+              "chunk_id": "05ce5980-961d-5259-8734-3652b8f628d3",
+              "file_path": "checks.py",
+              "start_line": 10,
+              "end_line": 11,
+              "start_offset": 140,
+              "end_offset": 204
+            },
+            {
+              "score": 0.710035734006699,
+              "chunk_id": "ce16c426-2684-5566-b7a3-d11ca01aea83",
+              "file_path": "pricing.py",
+              "start_line": 4,
+              "end_line": 7,
+              "start_offset": 30,
+              "end_offset": 91
+            },
+            {
+              "score": 0.7021648004621059,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            },
+            {
+              "score": 0.6942601311844354,
+              "chunk_id": "b6290442-09fa-5149-927d-449cadc3a8d1",
+              "file_path": "pricing.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 91,
+              "end_offset": 151
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D06",
+          "question": "Which shipping boundary cases does test_boundary cover?",
+          "ms": 32.32,
+          "top": [
+            {
+              "score": 0.8038866051545641,
+              "chunk_id": "d685b1cd-2d6d-5c0f-948a-dae3f7673761",
+              "file_path": "checks.py",
+              "start_line": 5,
+              "end_line": 9,
+              "start_offset": 59,
+              "end_offset": 140
+            },
+            {
+              "score": 0.6641884237682512,
+              "chunk_id": "b6290442-09fa-5149-927d-449cadc3a8d1",
+              "file_path": "pricing.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 91,
+              "end_offset": 151
+            },
+            {
+              "score": 0.6462375955488037,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            },
+            {
+              "score": 0.6196892332451296,
+              "chunk_id": "05ce5980-961d-5259-8734-3652b8f628d3",
+              "file_path": "checks.py",
+              "start_line": 10,
+              "end_line": 11,
+              "start_offset": 140,
+              "end_offset": 204
+            },
+            {
+              "score": 0.610784027143708,
+              "chunk_id": "da40beda-2fa5-5cd8-8834-fd9792ab4759",
+              "file_path": "pricing.py",
+              "start_line": 21,
+              "end_line": 23,
+              "start_offset": 343,
+              "end_offset": 444
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D07",
+          "question": "Which minimum Python version is required?",
+          "ms": 30.37,
+          "top": [
+            {
+              "score": 0.7168417296807369,
+              "chunk_id": "8e5028b4-0a40-5883-a770-ba77abf50219",
+              "file_path": "pyproject.toml",
+              "start_line": 1,
+              "end_line": 5,
+              "start_offset": 0,
+              "end_offset": 94
+            },
+            {
+              "score": 0.6320555500242663,
+              "chunk_id": "7af829fb-1f2c-5f59-b1cb-7ee52b885f0e",
+              "file_path": "pricing.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 30
+            },
+            {
+              "score": 0.6214516323331806,
+              "chunk_id": "05ce5980-961d-5259-8734-3652b8f628d3",
+              "file_path": "checks.py",
+              "start_line": 10,
+              "end_line": 11,
+              "start_offset": 140,
+              "end_offset": 204
+            },
+            {
+              "score": 0.6200798780630171,
+              "chunk_id": "d685b1cd-2d6d-5c0f-948a-dae3f7673761",
+              "file_path": "checks.py",
+              "start_line": 5,
+              "end_line": 9,
+              "start_offset": 59,
+              "end_offset": 140
+            },
+            {
+              "score": 0.6029565193744941,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D08",
+          "question": "Which class does receipt import and how does its total include shipping?",
+          "ms": 36.68,
+          "top": [
+            {
+              "score": 0.7875168592863793,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.7753795342687542,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            },
+            {
+              "score": 0.769436544861334,
+              "chunk_id": "e829f990-903c-58fd-a753-731941e1604e",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 147
+            },
+            {
+              "score": 0.7611722220471382,
+              "chunk_id": "42de3ea3-3c06-569c-a23f-bef35b66822d",
+              "file_path": "receipt.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 27
+            },
+            {
+              "score": 0.7489226811761183,
+              "chunk_id": "da40beda-2fa5-5cd8-8834-fd9792ab4759",
+              "file_path": "pricing.py",
+              "start_line": 21,
+              "end_line": 23,
+              "start_offset": 343,
+              "end_offset": 444
+            }
+          ],
+          "dense": {
+            "ranks": [
+              5,
+              4
+            ],
+            "recall": 1.0,
+            "rr": 0.25,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              5,
+              4
+            ],
+            "recall": 1.0,
+            "rr": 0.25,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D09",
+          "question": "What receipt does the test expect for 10 and 5?",
+          "ms": 36.49,
+          "top": [
+            {
+              "score": 0.7611365845913692,
+              "chunk_id": "05ce5980-961d-5259-8734-3652b8f628d3",
+              "file_path": "checks.py",
+              "start_line": 10,
+              "end_line": 11,
+              "start_offset": 140,
+              "end_offset": 204
+            },
+            {
+              "score": 0.6662302809046632,
+              "chunk_id": "e829f990-903c-58fd-a753-731941e1604e",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 147
+            },
+            {
+              "score": 0.6648837778538884,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.6457312316724038,
+              "chunk_id": "d685b1cd-2d6d-5c0f-948a-dae3f7673761",
+              "file_path": "checks.py",
+              "start_line": 5,
+              "end_line": 9,
+              "start_offset": 59,
+              "end_offset": 140
+            },
+            {
+              "score": 0.6309938684787262,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D10",
+          "question": "According to the README what format does receipt return?",
+          "ms": 36.11,
+          "top": [
+            {
+              "score": 0.8225348289872796,
+              "chunk_id": "e829f990-903c-58fd-a753-731941e1604e",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 147
+            },
+            {
+              "score": 0.7372989340642113,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.7094644621781083,
+              "chunk_id": "05ce5980-961d-5259-8734-3652b8f628d3",
+              "file_path": "checks.py",
+              "start_line": 10,
+              "end_line": 11,
+              "start_offset": 140,
+              "end_offset": 204
+            },
+            {
+              "score": 0.6897214735699264,
+              "chunk_id": "42de3ea3-3c06-569c-a23f-bef35b66822d",
+              "file_path": "receipt.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 27
+            },
+            {
+              "score": 0.6781885566696251,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D11",
+          "question": "Who maintains the package?",
+          "ms": 30.18,
+          "top": [
+            {
+              "score": 0.6309531929286544,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            },
+            {
+              "score": 0.5967065005537779,
+              "chunk_id": "e829f990-903c-58fd-a753-731941e1604e",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 147
+            },
+            {
+              "score": 0.5945498753702466,
+              "chunk_id": "42de3ea3-3c06-569c-a23f-bef35b66822d",
+              "file_path": "receipt.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 27
+            },
+            {
+              "score": 0.5837642449252793,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.5804522115247939,
+              "chunk_id": "8e5028b4-0a40-5883-a770-ba77abf50219",
+              "file_path": "pyproject.toml",
+              "start_line": 1,
+              "end_line": 5,
+              "start_offset": 0,
+              "end_offset": 94
+            }
+          ],
+          "dense": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 1
+          }
+        },
+        {
+          "id": "D12",
+          "question": "Which Redis key stores the cart prices?",
+          "ms": 36.26,
+          "top": [
+            {
+              "score": 0.6290919220393503,
+              "chunk_id": "2e2dfcf6-360c-5a5e-97c5-4335238afec8",
+              "file_path": "pricing.py",
+              "start_line": 12,
+              "end_line": 12,
+              "start_offset": 151,
+              "end_offset": 163
+            },
+            {
+              "score": 0.6277363699656632,
+              "chunk_id": "6b038dbb-4836-5e45-a4e2-e259b7faee7f",
+              "file_path": "pricing.py",
+              "start_line": 13,
+              "end_line": 15,
+              "start_offset": 163,
+              "end_offset": 213
+            },
+            {
+              "score": 0.621239213484872,
+              "chunk_id": "42de3ea3-3c06-569c-a23f-bef35b66822d",
+              "file_path": "receipt.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 27
+            },
+            {
+              "score": 0.6197183040203486,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.6129092437817243,
+              "chunk_id": "d9bcf847-59c0-55e2-b4fa-48a63ddb2454",
+              "file_path": "pricing.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 213,
+              "end_offset": 343
+            }
+          ],
+          "dense": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "D13",
+          "question": "What is the refund policy?",
+          "ms": 31.28,
+          "top": [
+            {
+              "score": 0.6404595031032294,
+              "chunk_id": "46ee1abd-cdb4-5deb-8c7e-10744f7280ad",
+              "file_path": "receipt.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 27,
+              "end_offset": 153
+            },
+            {
+              "score": 0.6401658551971975,
+              "chunk_id": "e829f990-903c-58fd-a753-731941e1604e",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 147
+            },
+            {
+              "score": 0.623520167605194,
+              "chunk_id": "05ce5980-961d-5259-8734-3652b8f628d3",
+              "file_path": "checks.py",
+              "start_line": 10,
+              "end_line": 11,
+              "start_offset": 140,
+              "end_offset": 204
+            },
+            {
+              "score": 0.6210279441057412,
+              "chunk_id": "b6290442-09fa-5149-927d-449cadc3a8d1",
+              "file_path": "pricing.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 91,
+              "end_offset": 151
+            },
+            {
+              "score": 0.6207787795896363,
+              "chunk_id": "488f2c77-839e-5b7e-bbdf-550664ee4a6f",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 59
+            }
+          ],
+          "dense": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "held_out",
+      "commit": "c7137a31f47d065d5d4659565749411423428ee6",
+      "indexing_ms": 1267,
+      "coverage": {
+        "tree_complete": true,
+        "total_files": 5,
+        "eligible": 5,
+        "included": 5,
+        "excluded": 0,
+        "included_bytes": 1023,
+        "lines": 46,
+        "exclusion_reasons": {},
+        "warnings": [],
+        "indexed": 5,
+        "skipped": 0,
+        "failed": 0,
+        "languages": {
+          "Text": 2,
+          "Python": 3
+        },
+        "chunks": 14,
+        "indexed_chunks": 14,
+        "parse_status": {
+          "text": 2,
+          "parsed": 3
+        }
+      },
+      "dense": {
+        "n": 10,
+        "recall": 1.0,
+        "mrr": 0.95,
+        "hit": 1,
+        "negative": 3,
+        "empty_negative": 0,
+        "mean_ms": 33.67923076923077
+      },
+      "filtered": {
+        "n": 10,
+        "recall": 1.0,
+        "mrr": 0.95,
+        "hit": 1,
+        "negative": 3,
+        "empty_negative": 2,
+        "mean_ms": 33.67923076923077
+      },
+      "calls": 2,
+      "rows": [
+        {
+          "id": "H01",
+          "question": "How is a ticket deadline calculated?",
+          "ms": 36.86,
+          "top": [
+            {
+              "score": 0.6914624871176087,
+              "chunk_id": "db31e5c9-5404-57de-ab0c-c837004886fe",
+              "file_path": "dispatch.py",
+              "start_line": 4,
+              "end_line": 7,
+              "start_offset": 33,
+              "end_offset": 107
+            },
+            {
+              "score": 0.6767503908401816,
+              "chunk_id": "2a32a6fa-5f9b-5eb2-9dc7-89908bf3ba84",
+              "file_path": "board.py",
+              "start_line": 4,
+              "end_line": 5,
+              "start_offset": 31,
+              "end_offset": 102
+            },
+            {
+              "score": 0.6638943200609497,
+              "chunk_id": "bb9c688d-d74f-54e2-9bf7-e8172b48b0d9",
+              "file_path": "dispatch.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 256,
+              "end_offset": 400
+            },
+            {
+              "score": 0.6153390750471561,
+              "chunk_id": "70bd6899-501c-5fdc-8481-8f1b52be9bc3",
+              "file_path": "dispatch.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 107,
+              "end_offset": 192
+            },
+            {
+              "score": 0.6099186634901906,
+              "chunk_id": "a9b5d972-af61-5e1c-bc90-a29d5d82926b",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 160
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "H02",
+          "question": "When does urgency switch from normal to urgent?",
+          "ms": 32.85,
+          "top": [
+            {
+              "score": 0.7517091843084376,
+              "chunk_id": "70bd6899-501c-5fdc-8481-8f1b52be9bc3",
+              "file_path": "dispatch.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 107,
+              "end_offset": 192
+            },
+            {
+              "score": 0.6803056181837951,
+              "chunk_id": "f4c7b165-5725-5fd0-b066-219724cecfaa",
+              "file_path": "checks.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 38,
+              "end_offset": 131
+            },
+            {
+              "score": 0.6437798156193476,
+              "chunk_id": "c245a082-4c7a-52cf-a203-370603aeafbf",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 38
+            },
+            {
+              "score": 0.640258427942203,
+              "chunk_id": "a9b5d972-af61-5e1c-bc90-a29d5d82926b",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 160
+            },
+            {
+              "score": 0.621944409692194,
+              "chunk_id": "c08c9a29-38dd-52e6-ba7a-69e0df05ea32",
+              "file_path": "board.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 31
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "H03",
+          "question": "What does Queue.enqueue do for whitespace only?",
+          "ms": 35.66,
+          "top": [
+            {
+              "score": 0.7367069886920365,
+              "chunk_id": "bb9c688d-d74f-54e2-9bf7-e8172b48b0d9",
+              "file_path": "dispatch.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 256,
+              "end_offset": 400
+            },
+            {
+              "score": 0.6874002358673119,
+              "chunk_id": "125527c1-1a51-5ff6-900c-a8305efa02c5",
+              "file_path": "dispatch.py",
+              "start_line": 12,
+              "end_line": 12,
+              "start_offset": 192,
+              "end_offset": 205
+            },
+            {
+              "score": 0.6833642959865824,
+              "chunk_id": "48b2b449-c59e-5b1a-ac59-39acaeb1d23a",
+              "file_path": "checks.py",
+              "start_line": 9,
+              "end_line": 10,
+              "start_offset": 131,
+              "end_offset": 183
+            },
+            {
+              "score": 0.6687647109331761,
+              "chunk_id": "fb2da068-0a65-53f4-8084-c5bb2ebdb8c1",
+              "file_path": "dispatch.py",
+              "start_line": 21,
+              "end_line": 22,
+              "start_offset": 400,
+              "end_offset": 481
+            },
+            {
+              "score": 0.650458253154708,
+              "chunk_id": "8375fe57-899f-508f-8082-75dc8d8d36fe",
+              "file_path": "dispatch.py",
+              "start_line": 13,
+              "end_line": 15,
+              "start_offset": 205,
+              "end_offset": 256
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "H04",
+          "question": "What happens when taking from an empty Queue?",
+          "ms": 32.85,
+          "top": [
+            {
+              "score": 0.758032427153577,
+              "chunk_id": "48b2b449-c59e-5b1a-ac59-39acaeb1d23a",
+              "file_path": "checks.py",
+              "start_line": 9,
+              "end_line": 10,
+              "start_offset": 131,
+              "end_offset": 183
+            },
+            {
+              "score": 0.7437835951165561,
+              "chunk_id": "fb2da068-0a65-53f4-8084-c5bb2ebdb8c1",
+              "file_path": "dispatch.py",
+              "start_line": 21,
+              "end_line": 22,
+              "start_offset": 400,
+              "end_offset": 481
+            },
+            {
+              "score": 0.7191370202308223,
+              "chunk_id": "bb9c688d-d74f-54e2-9bf7-e8172b48b0d9",
+              "file_path": "dispatch.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 256,
+              "end_offset": 400
+            },
+            {
+              "score": 0.6542959129558759,
+              "chunk_id": "125527c1-1a51-5ff6-900c-a8305efa02c5",
+              "file_path": "dispatch.py",
+              "start_line": 12,
+              "end_line": 12,
+              "start_offset": 192,
+              "end_offset": 205
+            },
+            {
+              "score": 0.6433037203340218,
+              "chunk_id": "8375fe57-899f-508f-8082-75dc8d8d36fe",
+              "file_path": "dispatch.py",
+              "start_line": 13,
+              "end_line": 15,
+              "start_offset": 205,
+              "end_offset": 256
+            }
+          ],
+          "dense": {
+            "ranks": [
+              2
+            ],
+            "recall": 1.0,
+            "rr": 0.5,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              2
+            ],
+            "recall": 1.0,
+            "rr": 0.5,
+            "hits": 5
+          }
+        },
+        {
+          "id": "H05",
+          "question": "Where does timedelta come from?",
+          "ms": 29.4,
+          "top": [
+            {
+              "score": 0.7378236536876874,
+              "chunk_id": "51f8e46c-b6bb-5426-92da-2f2eeafa3439",
+              "file_path": "dispatch.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 33
+            },
+            {
+              "score": 0.6741058652402709,
+              "chunk_id": "db31e5c9-5404-57de-ab0c-c837004886fe",
+              "file_path": "dispatch.py",
+              "start_line": 4,
+              "end_line": 7,
+              "start_offset": 33,
+              "end_offset": 107
+            },
+            {
+              "score": 0.570722120602983,
+              "chunk_id": "2a32a6fa-5f9b-5eb2-9dc7-89908bf3ba84",
+              "file_path": "board.py",
+              "start_line": 4,
+              "end_line": 5,
+              "start_offset": 31,
+              "end_offset": 102
+            },
+            {
+              "score": 0.5619433866438039,
+              "chunk_id": "70bd6899-501c-5fdc-8481-8f1b52be9bc3",
+              "file_path": "dispatch.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 107,
+              "end_offset": 192
+            },
+            {
+              "score": 0.557548767598855,
+              "chunk_id": "a9b5d972-af61-5e1c-bc90-a29d5d82926b",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 160
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 2
+          }
+        },
+        {
+          "id": "H06",
+          "question": "Which minute values does test_priority exercise?",
+          "ms": 31.81,
+          "top": [
+            {
+              "score": 0.8381765301365401,
+              "chunk_id": "f4c7b165-5725-5fd0-b066-219724cecfaa",
+              "file_path": "checks.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 38,
+              "end_offset": 131
+            },
+            {
+              "score": 0.7866054433470957,
+              "chunk_id": "70bd6899-501c-5fdc-8481-8f1b52be9bc3",
+              "file_path": "dispatch.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 107,
+              "end_offset": 192
+            },
+            {
+              "score": 0.7291296521830569,
+              "chunk_id": "2a32a6fa-5f9b-5eb2-9dc7-89908bf3ba84",
+              "file_path": "board.py",
+              "start_line": 4,
+              "end_line": 5,
+              "start_offset": 31,
+              "end_offset": 102
+            },
+            {
+              "score": 0.7200752678510582,
+              "chunk_id": "48b2b449-c59e-5b1a-ac59-39acaeb1d23a",
+              "file_path": "checks.py",
+              "start_line": 9,
+              "end_line": 10,
+              "start_offset": 131,
+              "end_offset": 183
+            },
+            {
+              "score": 0.7163151204577083,
+              "chunk_id": "c245a082-4c7a-52cf-a203-370603aeafbf",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 38
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "H07",
+          "question": "What version of dispatch-board is configured?",
+          "ms": 31.1,
+          "top": [
+            {
+              "score": 0.7900631009010536,
+              "chunk_id": "f0a2c8e2-6664-56f6-a7f4-c90ee42eb67f",
+              "file_path": "pyproject.toml",
+              "start_line": 1,
+              "end_line": 5,
+              "start_offset": 0,
+              "end_offset": 97
+            },
+            {
+              "score": 0.7745907675660255,
+              "chunk_id": "c08c9a29-38dd-52e6-ba7a-69e0df05ea32",
+              "file_path": "board.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 31
+            },
+            {
+              "score": 0.7668985975735303,
+              "chunk_id": "a9b5d972-af61-5e1c-bc90-a29d5d82926b",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 160
+            },
+            {
+              "score": 0.7165977091086149,
+              "chunk_id": "c245a082-4c7a-52cf-a203-370603aeafbf",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 38
+            },
+            {
+              "score": 0.6910370287534028,
+              "chunk_id": "125527c1-1a51-5ff6-900c-a8305efa02c5",
+              "file_path": "dispatch.py",
+              "start_line": 12,
+              "end_line": 12,
+              "start_offset": 192,
+              "end_offset": 205
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "H08",
+          "question": "How does the board label a ticket waiting 40 minutes?",
+          "ms": 35.15,
+          "top": [
+            {
+              "score": 0.7197043857295127,
+              "chunk_id": "2a32a6fa-5f9b-5eb2-9dc7-89908bf3ba84",
+              "file_path": "board.py",
+              "start_line": 4,
+              "end_line": 5,
+              "start_offset": 31,
+              "end_offset": 102
+            },
+            {
+              "score": 0.6847921792428182,
+              "chunk_id": "bb9c688d-d74f-54e2-9bf7-e8172b48b0d9",
+              "file_path": "dispatch.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 256,
+              "end_offset": 400
+            },
+            {
+              "score": 0.6817312367202668,
+              "chunk_id": "a9b5d972-af61-5e1c-bc90-a29d5d82926b",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 160
+            },
+            {
+              "score": 0.6138859897651086,
+              "chunk_id": "70bd6899-501c-5fdc-8481-8f1b52be9bc3",
+              "file_path": "dispatch.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 107,
+              "end_offset": 192
+            },
+            {
+              "score": 0.6067596469766724,
+              "chunk_id": "fb2da068-0a65-53f4-8084-c5bb2ebdb8c1",
+              "file_path": "dispatch.py",
+              "start_line": 21,
+              "end_line": 22,
+              "start_offset": 400,
+              "end_offset": 481
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1,
+              4
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1,
+              4
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "H09",
+          "question": "Which test checks the empty queue?",
+          "ms": 33.35,
+          "top": [
+            {
+              "score": 0.8314894500780943,
+              "chunk_id": "48b2b449-c59e-5b1a-ac59-39acaeb1d23a",
+              "file_path": "checks.py",
+              "start_line": 9,
+              "end_line": 10,
+              "start_offset": 131,
+              "end_offset": 183
+            },
+            {
+              "score": 0.7214943042112303,
+              "chunk_id": "bb9c688d-d74f-54e2-9bf7-e8172b48b0d9",
+              "file_path": "dispatch.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 256,
+              "end_offset": 400
+            },
+            {
+              "score": 0.7076373619936986,
+              "chunk_id": "fb2da068-0a65-53f4-8084-c5bb2ebdb8c1",
+              "file_path": "dispatch.py",
+              "start_line": 21,
+              "end_line": 22,
+              "start_offset": 400,
+              "end_offset": 481
+            },
+            {
+              "score": 0.6733351170074354,
+              "chunk_id": "c245a082-4c7a-52cf-a203-370603aeafbf",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 38
+            },
+            {
+              "score": 0.6712138489269599,
+              "chunk_id": "f4c7b165-5725-5fd0-b066-219724cecfaa",
+              "file_path": "checks.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 38,
+              "end_offset": 131
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          }
+        },
+        {
+          "id": "H10",
+          "question": "What refresh interval does the dispatch board README specify?",
+          "ms": 40.9,
+          "top": [
+            {
+              "score": 0.8973235220800928,
+              "chunk_id": "a9b5d972-af61-5e1c-bc90-a29d5d82926b",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 160
+            },
+            {
+              "score": 0.7450322211131931,
+              "chunk_id": "c08c9a29-38dd-52e6-ba7a-69e0df05ea32",
+              "file_path": "board.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 31
+            },
+            {
+              "score": 0.7345583992059346,
+              "chunk_id": "c245a082-4c7a-52cf-a203-370603aeafbf",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 38
+            },
+            {
+              "score": 0.7007709927114523,
+              "chunk_id": "70bd6899-501c-5fdc-8481-8f1b52be9bc3",
+              "file_path": "dispatch.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 107,
+              "end_offset": 192
+            },
+            {
+              "score": 0.6844915282386612,
+              "chunk_id": "51f8e46c-b6bb-5426-92da-2f2eeafa3439",
+              "file_path": "dispatch.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 33
+            }
+          ],
+          "dense": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [
+              1
+            ],
+            "recall": 1.0,
+            "rr": 1.0,
+            "hits": 5
+          },
+          "calls": 1,
+          "timings": [
+            36,
+            1327,
+            341
+          ],
+          "answer": "45 seconds",
+          "status": "cited",
+          "citations": [
+            {
+              "chunk_id": "a9b5d972-af61-5e1c-bc90-a29d5d82926b",
+              "snapshot_id": "c87f78e3-44a3-4ffe-bec3-664d24f8eeb3",
+              "commit_sha": "c7137a31f47d065d5d4659565749411423428ee6",
+              "file_path": "README.md",
+              "symbol": null,
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 160,
+              "url": "https://github.com/wave-fixture/held_out/blob/c7137a31f47d065d5d4659565749411423428ee6/README.md#L1-L4",
+              "valid": true
+            }
+          ]
+        },
+        {
+          "id": "H11",
+          "question": "What is the on-call telephone number?",
+          "ms": 32.48,
+          "top": [
+            {
+              "score": 0.5712358424905103,
+              "chunk_id": "70bd6899-501c-5fdc-8481-8f1b52be9bc3",
+              "file_path": "dispatch.py",
+              "start_line": 8,
+              "end_line": 11,
+              "start_offset": 107,
+              "end_offset": 192
+            },
+            {
+              "score": 0.5499265775855908,
+              "chunk_id": "fb2da068-0a65-53f4-8084-c5bb2ebdb8c1",
+              "file_path": "dispatch.py",
+              "start_line": 21,
+              "end_line": 22,
+              "start_offset": 400,
+              "end_offset": 481
+            },
+            {
+              "score": 0.5401435779069377,
+              "chunk_id": "8375fe57-899f-508f-8082-75dc8d8d36fe",
+              "file_path": "dispatch.py",
+              "start_line": 13,
+              "end_line": 15,
+              "start_offset": 205,
+              "end_offset": 256
+            },
+            {
+              "score": 0.5311504681787456,
+              "chunk_id": "f4c7b165-5725-5fd0-b066-219724cecfaa",
+              "file_path": "checks.py",
+              "start_line": 4,
+              "end_line": 8,
+              "start_offset": 38,
+              "end_offset": 131
+            },
+            {
+              "score": 0.5300638871860167,
+              "chunk_id": "c245a082-4c7a-52cf-a203-370603aeafbf",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 38
+            }
+          ],
+          "dense": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 0
+          }
+        },
+        {
+          "id": "H12",
+          "question": "Which Redis database persists the dispatch queue tickets?",
+          "ms": 37.66,
+          "top": [
+            {
+              "score": 0.7120220986176853,
+              "chunk_id": "bb9c688d-d74f-54e2-9bf7-e8172b48b0d9",
+              "file_path": "dispatch.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 256,
+              "end_offset": 400
+            },
+            {
+              "score": 0.7040102110907461,
+              "chunk_id": "8375fe57-899f-508f-8082-75dc8d8d36fe",
+              "file_path": "dispatch.py",
+              "start_line": 13,
+              "end_line": 15,
+              "start_offset": 205,
+              "end_offset": 256
+            },
+            {
+              "score": 0.701631542115709,
+              "chunk_id": "125527c1-1a51-5ff6-900c-a8305efa02c5",
+              "file_path": "dispatch.py",
+              "start_line": 12,
+              "end_line": 12,
+              "start_offset": 192,
+              "end_offset": 205
+            },
+            {
+              "score": 0.6924290268386382,
+              "chunk_id": "c245a082-4c7a-52cf-a203-370603aeafbf",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 38
+            },
+            {
+              "score": 0.676644623098547,
+              "chunk_id": "a9b5d972-af61-5e1c-bc90-a29d5d82926b",
+              "file_path": "README.md",
+              "start_line": 1,
+              "end_line": 4,
+              "start_offset": 0,
+              "end_offset": 160
+            }
+          ],
+          "dense": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          },
+          "calls": 1,
+          "timings": [
+            38,
+            455,
+            349
+          ],
+          "answer": "I don't have enough verified repository evidence to answer this question.",
+          "status": "insufficient_evidence",
+          "citations": []
+        },
+        {
+          "id": "H13",
+          "question": "Which license governs distribution?",
+          "ms": 27.76,
+          "top": [
+            {
+              "score": 0.5534163021269498,
+              "chunk_id": "f0a2c8e2-6664-56f6-a7f4-c90ee42eb67f",
+              "file_path": "pyproject.toml",
+              "start_line": 1,
+              "end_line": 5,
+              "start_offset": 0,
+              "end_offset": 97
+            },
+            {
+              "score": 0.5478406879771153,
+              "chunk_id": "c245a082-4c7a-52cf-a203-370603aeafbf",
+              "file_path": "checks.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 38
+            },
+            {
+              "score": 0.5381336355541525,
+              "chunk_id": "c08c9a29-38dd-52e6-ba7a-69e0df05ea32",
+              "file_path": "board.py",
+              "start_line": 1,
+              "end_line": 3,
+              "start_offset": 0,
+              "end_offset": 31
+            },
+            {
+              "score": 0.5372689996409766,
+              "chunk_id": "125527c1-1a51-5ff6-900c-a8305efa02c5",
+              "file_path": "dispatch.py",
+              "start_line": 12,
+              "end_line": 12,
+              "start_offset": 192,
+              "end_offset": 205
+            },
+            {
+              "score": 0.5134002303657382,
+              "chunk_id": "bb9c688d-d74f-54e2-9bf7-e8172b48b0d9",
+              "file_path": "dispatch.py",
+              "start_line": 16,
+              "end_line": 20,
+              "start_offset": 256,
+              "end_offset": 400
+            }
+          ],
+          "dense": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 5
+          },
+          "filtered": {
+            "ranks": [],
+            "recall": null,
+            "rr": 0,
+            "hits": 0
+          }
+        }
+      ]
+    }
+  ]
+}

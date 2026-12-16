@@ -1,12 +1,12 @@
 # WAVE — Architecture
 
-**Status:** Day 2. Health, readiness, provider adapters, storage, anonymous sessions, scoped reads, leased job execution, durable GitHub source ingestion and cleanup are implemented. See README for measured results. Technology and provider choices marked *proposed* are not confirmed.
+**Status:** Day 3 Milestone 04. Health, readiness, provider adapters, storage, anonymous sessions, scoped reads, leased job execution, durable GitHub source ingestion and cleanup are implemented. See README for measured results. Technology and provider choices marked *proposed* are not confirmed.
 
 ---
 
 ## 1. System overview
 
-WAVE is a **modular monolith**. One FastAPI process runs the API, services and leased worker. Sections 3–9 describe planned analysis workflows. Only the provider adapters and scoped vector storage in section 4 have been tested independently. See the [Day 2 record](progress/DAY_02.md).
+WAVE is a **modular monolith**. One FastAPI process runs the API, services and leased worker. Day 3 connects internal source analysis, persistent indexing and dense search. Repository chat is restricted to a scoped verification run. Review remains planned. See the [Day 2 record](progress/DAY_02.md).
 
 Why:
 
@@ -29,7 +29,7 @@ The typed result distinguishes the entire tree, candidate files, retained source
 
 `services/admission.py` reserves the workspace and global hourly slots under a transaction advisory lock. A second advisory lock serializes counting live leases and claiming due jobs with FOR UPDATE SKIP LOCKED. A fresh random token fences each claim. `services/worker.py` starts with FastAPI, runs synchronous SQL work in threads, renews every third of the lease during retrieval and stops scheduling on shutdown. After five seconds it cancels remaining network tasks and drains outstanding database calls. An interrupted job remains reclaimable after expiry. Sleeping hosts cannot process work.
 
-`services/ingestion.py` checks workspace, tombstone, job state, token and lease in short transactions around GitHub calls. Persisting the branch, commit and tree before file downloads prevents a retry following a moved branch. One transaction inserts screened text with original blob SHA, stored SHA-256, line count and modification flags, checks ownership again, publishes coverage and switches the active snapshot. No parsing or vector writes occur. Failed replacements leave the previous source active.
+`services/ingestion.py` checks workspace, tombstone, job state, token and lease in short transactions around GitHub calls. Persisting the branch, commit and tree before file downloads prevents a retry following a moved branch. One transaction inserts screened text with original blob SHA, stored SHA-256, line count and modification flags, checks ownership again, publishes source coverage and queues indexing under the same job ID. Failed replacements leave the previous ready snapshot active.
 
 Deletion clears access first. Cleanup jobs reuse the durable jobs table. SQL ownership and a tombstone authorize each scoped vector deletion before SQL removal. If either store fails, the tombstone remains and cleanup retries with capped backoff. Repeating a vector deletion is safe. Repository cleanup keeps its polling receipt until workspace deletion. Future checkpoint storage must add a scoped purge before removing SQL ownership. No checkpoint store exists yet.
 
@@ -39,7 +39,7 @@ An ingest job whose target is missing or ineligible fails with a safe invalid_ta
 
 Physical source lines use LF, CRLF or CR. A form feed or Unicode separator within a string or comment does not advance the source line number. Keep the stored text, Git blob SHA, content digest and transformation flag together when deriving citations. Existing snapshots are immutable. Re-ingest older snapshots if they contain unusual separators and need corrected counts.
 
-The pinned FastEmbed model and tokenizer each declare 512 positions. Day 3 must count tokens with that tokenizer, including special tokens and any prefixes or context. Avoid silent truncation and retain original file line ranges. Current authorization supports scoped snapshot and vector access. Day 3 still needs a scoped source reader for downstream processing, chunk metadata, and separate handling of active source versus successfully indexed versions. Never search a source_only snapshot as though it had vectors.
+The pinned FastEmbed model and tokenizer each declare 512 positions. Day 3 must count tokens with that tokenizer, including special tokens and any prefixes or context. Avoid silent truncation and retain original file line ranges. Current authorization supports scoped snapshot and vector access. The scoped reader and chunk metadata are available. Indexing candidates stay separate from the active ready snapshot. Never search a source_only snapshot as though it had vectors.
 
 ### Planned end-to-end ingestion
 
@@ -81,6 +81,24 @@ The pinned FastEmbed model and tokenizer each declare 512 positions. Day 3 must 
 
 ## 3. AST parsing and code-aware chunking
 
+### Day 3 Milestone 01 implementation
+
+Within a short SQL transaction call `services.sources.read_sources(db, workspace_id, repository_id, snapshot_id)` using the server-authenticated workspace. It checks ownership, inactivity, deletion, completed ingestion, coverage and per-file integrity. Reconstructing a removed UTF-8 BOM allows verification against the original Git blob. A foreign scope returns RESOURCE_NOT_FOUND. An incomplete or inconsistent snapshot returns SNAPSHOT_NOT_READY.
+
+Close the transaction before calling `services.chunking.analyze_snapshot(sources)` on the detached records. Run this synchronous CPU work off the event loop. Results contain a deterministic summary, per-file structure, imports and chunks. Import names indicate static references only. The parser uses Python's standard AST without importing modules. It bounds lexical work, tree depth, node and definition counts. Syntax and resource failures retain the text with an explicit fallback reason. An empty file produces zero chunks.
+
+The innermost symbol owns its source. Decorator ranges include the @ line. Blank separators stay with adjacent code. Whole symbols fit up to 512 tokens. Larger regions aim for 440 tokens, preferring statement or physical line boundaries before splitting a single line. Only the synthetic heading may be abbreviated. The offline pinned tokenizer counts the entire `embedding_input` including that heading and special tokens, with padding and truncation disabled. `content` contains only citable source. Reassemble by concatenating in order without inserting separators.
+
+Chunk lines are one-based and inclusive. Offsets are zero-based Unicode character positions in stored text with an exclusive end. Version `source-v1` uses the existing whole-line UUIDv5 identity and adds offsets for partial lines. The Qdrant point ID is the same UUID as the SQL chunk.
+
+### Day 3 Milestone 02 publication and search
+
+`services/semantic.py` reads screened source under a renewed lease. Migration 0003 binds each chunk to its source within the same snapshot. SQL stores offsets, hashes, symbol context and token counts. The snapshot stores structure counts, parse coverage, chunker version and pinned encoder identity. The source remains the only copy of the chunk text in PostgreSQL.
+
+The worker runs analysis and CPU inference in threads with one shared, serialized FastEmbed encoder. Each attempt has a 600-second deadline. Batches of up to 16 are written under the workspace and job locks after checking the lease. The worker reads back IDs, payloads and vectors, then checks the lease again. A rolled-back transaction may leave invisible points. Retries rebuild the same IDs. Exhausted attempts queue durable scoped removal. Only after the complete set of scoped Qdrant IDs matches the expected SQL IDs does one SQL commit set ready and switch the active snapshot.
+
+`semantic.search` accepts a server-authorized scope and a query, returning up to 20 hits with cosine scores. It checks readiness before inference and after filtered vector search. SQL revalidates each source slice and its provenance, including the Git blob reconstructed from stored text and the transformation flag. An optional minimum score can yield no hits. No relevance threshold has been calibrated. There is no public search route.
+
 Splitting code by a fixed character limit can cut a function in half. Python's Abstract Syntax Tree (AST) identifies the real structure, so chunks align with functions and classes.
 
 Each chunk carries source code and metadata:
@@ -104,7 +122,7 @@ Each chunk carries source code and metadata:
 Additional rules:
 
 - Preserve imports, module-level statements and class context.
-- Very large functions may be split into smaller overlapping sections.
+- Large functions are subdivided without duplicating source.
 - Files that fail AST parsing use a safe text-based fallback.
 
 Reason: retrieving an entire meaningful function gives the LLM more useful information than an incomplete fragment.
@@ -127,6 +145,18 @@ The target is **hybrid retrieval** combining both, with a ranking fusion method 
 ---
 
 ## 5. RAG pipeline
+
+### Day 3 Milestone 03 implementation
+
+Migration 0004 attaches conversations to immutable snapshots and messages to conversations. The same workspace lock protects admission, idempotency, rate checks and turn ordering. Chat jobs hold only a message reference as input. An expired running chat fails closed to avoid replaying a potentially charged request. Tombstones block access and cleanup removes messages before conversations and snapshots.
+
+The worker retrieves five candidates with a provisional cosine floor (`CHAT_MIN_SCORE=0.60`). It packs distinct IDs, preferring complete chunks and contiguous neighboring lines around question terms for large chunks. Up to six prior messages use remaining space. The Groq adapter conservatively counts UTF-8 bytes against the slot after system instructions, schema, framing and output allowance. Source and question are untrusted JSON data. No tools are supplied.
+
+The server checks the lease, scope, source hashes and offsets before disclosure and again at publication. Groq supplies text and integer evidence IDs. An unknown ID invalidates the whole answer. Citations use SQL metadata and the exact excerpt bounds. Empty evidence skips generation. An abstention or malformed structured reply yields insufficient evidence. Provider failures terminate the job with a safe error. Mechanical checks cannot establish factual entailment.
+
+The regular application has no chat capability or provider. Only explicit in-process verification injects one for a temporary scope. The public sample smoke limits generation to four questions, zero retries and at most 384 completion tokens per call with existing daily CLI reservations. Public access remains blocked pending deployment controls.
+
+The [Day 3 evaluation](../evaluation/results/README.md) reuses the worker through an in-process API with isolated SQLite, actual FastEmbed, temporary local Qdrant and an in-memory fixture transport. The live option allows only two pinned questions under the same CLI budget. No network service is exposed.
 
 ### Stage A — Indexing (on repository submission or re-index)
 

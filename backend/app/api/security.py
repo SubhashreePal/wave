@@ -59,6 +59,13 @@ def install_security(app: FastAPI, settings: Settings):
                     except ValueError:
                         return problem("INVALID_ORIGIN")
                 limits[path].admit(address, settings.session_requests_per_ip, settings.session_requests_global)
+            if path == "/api/v1/chat" and request.method == "POST":
+                body = bytearray()
+                async for chunk in request.stream():
+                    if len(body) + len(chunk) > 16384:
+                        return problem("VALIDATION_ERROR")
+                    body.extend(chunk)
+                request._body = bytes(body)  # Replay only the bounded body to FastAPI.
             if mutation and (path in ("/api/v1/sessions", "/api/v1/sessions/me") or path.endswith("/reindex")):
                 async for chunk in request.stream():
                     if chunk:

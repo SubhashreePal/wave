@@ -18,6 +18,47 @@ class Unlock(StrictBody):
     access_code: SecretStr = Field(min_length=1, max_length=256, repr=False)
 
 
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    snapshot_id: UUID
+    question: str = Field(min_length=1, max_length=2000, repr=False)
+    conversation_id: UUID | None = None
+
+
+class ChatReceipt(BaseModel):
+    job_id: UUID
+    conversation_id: UUID
+
+
+class Citation(BaseModel):
+    chunk_id: UUID
+    snapshot_id: UUID
+    commit_sha: str
+    file_path: str
+    symbol: str | None
+    start_line: int
+    end_line: int
+    start_offset: int
+    end_offset: int
+    url: str
+
+
+class ChatMessage(BaseModel):
+    id: UUID
+    created_at: datetime
+    snapshot_id: UUID
+    role: Literal["user", "assistant"]
+    answer: str
+    grounding_status: Literal["cited", "insufficient_evidence"] | None
+    citations: list[Citation]
+    warnings: list[str]
+
+
+class MessagePage(BaseModel):
+    items: list[ChatMessage]
+    next_cursor: UUID | None
+
+
 class SessionCreated(BaseModel):
     workspace_id: UUID
     expires_at: datetime

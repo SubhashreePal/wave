@@ -1,6 +1,6 @@
 # WAVE — API contract and database design
 
-Version 1.0 | Day 2 source-ingestion amendment | Compatible with PRD v1.2
+Version 1.0 | Day 3 repository chat amendment | Compatible with PRD v1.2
 
 ## 1. Conventions and access
 
@@ -12,7 +12,7 @@ The browser accesses a same-origin server-side proxy. `POST /sessions` issues a 
 
 Paths below are relative to `/api/v1` except health and readiness. All POST job endpoints accept one optional `Idempotency-Key` header scoped to workspace, endpoint and body digest. Identical retries return the existing receipt, a different payload returns 409 and multiple key headers return 422. Responses are JSON unless marked otherwise. Resource GETs include their ID, created_at and snapshot_id where applicable.
 
-Day 2 exposes 14 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. The Day 2 unlock route returns 403 LIVE_ACCESS_REQUIRED for authenticated valid requests. Its 200 response remains a future contract. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
+Day 3 exposes 16 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. The Day 2 unlock route returns 403 LIVE_ACCESS_REQUIRED for authenticated valid requests. Its 200 response remains a future contract. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
 
 | Method | Path | Request | Success response |
 |---|---|---|---|
@@ -29,8 +29,8 @@ Day 2 exposes 14 operations in the development OpenAPI schema. Start with POST /
 | POST | /repositories/{id}/reindex | empty | 202 repository_id, snapshot_id, job_id, status |
 | DELETE | /repositories/{id} | — | 202 job_id, status; hide immediately |
 | GET | /jobs/{id} | — | 200 job status and progress |
-| POST (planned) | /chat | snapshot_id, question, conversation_id (optional) | 202 job_id, conversation_id |
-| GET (planned) | /conversations/{id}/messages | cursor, limit | 200 items, next_cursor |
+| POST | /chat | snapshot_id, question, conversation_id (optional) | 202 job_id, conversation_id |
+| GET | /conversations/{id}/messages | cursor, limit | 200 items, next_cursor |
 | POST (planned) | /reviews | snapshot_id | 202 review_id, job_id |
 | GET (planned) | /reviews/{id} | — | 200 review status, coverage, finding counts |
 | GET (planned) | /reviews/{id}/findings | cursor, limit, severity (optional) | 200 items, next_cursor |
@@ -81,7 +81,9 @@ A completed assistant message:
 {"id":"msg_002","snapshot_id":"snap_001","role":"assistant","answer":"Prediction is implemented in predict.py.","grounding_status":"cited","citations":[{"chunk_id":"chunk_001","file_path":"predict.py","start_line":10,"end_line":15,"commit_sha":"<resolved SHA>"}],"warnings":[]}
 ```
 
-Question max 2000 characters, last six conversation messages subject to token budget. Conversation must belong to same workspace and snapshot. `grounding_status`: cited, insufficient_evidence. Citations must correspond to actual retrieved evidence and valid line ranges; exact reference validation does not guarantee factual entailment. If no valid evidence remains, abstain. Return source links pinned to the commit.
+Normal chat submission is locked (403 LIVE_ACCESS_REQUIRED). Only opt-in in-process smoke and fixture evaluation runs supply a scoped provider. The evaluation adds no API routes. A submission accepts up to 16 KiB of JSON and a nonblank question of up to 2000 characters within the query encoder's 512-token limit. The server resolves the repository through the workspace and snapshot. An optional Idempotency-Key replays a matching receipt. Poll the chat job and read messages in conversation order using the last message UUID as cursor. The answer field holds the message text for both roles. User messages have null grounding status. Assistant citations also include snapshot_id, symbol, start_offset, end_offset and a commit-pinned url.
+
+The last six conversation messages are subject to the prompt budget. Conversation must belong to same workspace and snapshot. `grounding_status`: cited, insufficient_evidence. Citations must correspond to actual retrieved evidence and valid line ranges; exact reference validation does not guarantee factual entailment. If no valid evidence remains, abstain. Return source links pinned to the commit.
 
 ### Review
 
@@ -145,7 +147,7 @@ Async failures use the same error object within job responses. Retry only transi
 
 ## 5. PostgreSQL logical schema
 
-Migration 0002 contains seven application tables named workspaces, repositories, snapshots, source_files, jobs, idempotency_keys and ingestion_usage. Other tables below describe future work. Cleanup currently uses jobs.
+Migration 0004 contains ten application tables named workspaces, repositories, snapshots, source_files, code_chunks, conversations, messages, jobs, idempotency_keys and ingestion_usage. Other tables below describe future work. Cleanup currently uses jobs.
 
 UUID primary keys, UTC timestamptz, foreign keys and indexes on all ownership/lookup fields. Use migrations (Alembic). For snapshot-bound children enforce composite foreign keys or equivalent transactional integrity so workspace, repository and snapshot cannot disagree. JSONB for structured findings/metadata, not credentials. All child access via owning workspace joins.
 
@@ -155,10 +157,10 @@ UUID primary keys, UTC timestamptz, foreign keys and indexes on all ownership/lo
 | repositories | id, workspace_id FK, owner, name, active_snapshot_id nullable, deleted_at; unique active workspace/owner/name |
 | snapshots | id, workspace_id, repository_id FK, branch nullable, commit_sha nullable, tree_sha nullable, status, coverage_json, summary_json, embedding_version, created_at |
 | source_files | id, snapshot_id FK, path, language, sanitized_text, blob_sha, sanitized, modified, content_hash, line_count, parse_status; UNIQUE(snapshot_id,path) |
-| code_chunks | id, source_file_id FK, snapshot_id FK, symbol, symbol_type, start_line, end_line, content_hash, chunker_version; deterministic ID; source text derived from authoritative file |
+| code_chunks | id, source_file_id FK, snapshot_id FK, symbol, symbol_type, start_line, end_line, start_offset, end_offset, token_count, content_hash, chunker_version; deterministic ID; source text derived from authoritative file |
 | jobs | id, workspace_id FK, snapshot_id nullable, type, status, stage, input_json, result_json, error_json, attempts, lease_owner, lease_until, next_attempt_at, created_at, updated_at |
 | conversations | id, snapshot_id FK, created_at |
-| messages | id, conversation_id FK, role, content, citations_json, grounding_status, created_at |
+| messages | id, conversation_id FK, position, role, content, citations_json, grounding_status, created_at |
 | reviews | id, snapshot_id FK, job_id FK, status, coverage_json, warnings_json |
 | findings | id, review_id FK, source_file_id FK, category, severity, start_line, end_line, evidence, title, explanation, impact, recommendation, confidence, verification_status, provenance_json, dedup_key; UNIQUE(review_id,dedup_key) |
 | patches | id, finding_id FK, snapshot_id FK, diff, digest, applicability_status, approval_status, explanation, graph_thread_id UNIQUE, decided_at |
@@ -173,23 +175,23 @@ LangGraph checkpoint tables managed by its PostgreSQL checkpointer migrations; g
 
 ## 6. Qdrant contract
 
-Collection `wave_code_<embedding_version>` with cosine distance and dimensions taken from configured model. Point ID = deterministic UUID from snapshot, file path, line range, content hash and chunker version. Payload: workspace_id, repository_id, snapshot_id, commit_sha, chunk_id, file_path, start_line, end_line, embedding_version. Do not store credentials. All vector queries/deletes use ownership filters; hydrate source from PostgreSQL and revalidate ownership. Add keyword indexes for workspace/snapshot. Dense retrieval first; lexical identifier search and reciprocal rank fusion after baseline. Never mix embeddings of incompatible models. Old collections removed only after successful migration/cleanup.
+Collection `wave_code_<embedding_version>` with cosine distance and dimensions taken from configured model. Point ID = deterministic UUID from snapshot, file path, line range, source hash and chunker version. Partial-line IDs additionally include both character offsets. Payload: workspace_id, repository_id, snapshot_id, commit_sha, chunk_id, file_path, start_line, end_line, embedding_version. Do not store credentials. All vector queries/deletes use ownership filters; hydrate source from PostgreSQL and revalidate ownership. Add keyword indexes for workspace/snapshot. Dense retrieval first; lexical identifier search and reciprocal rank fusion after baseline. Never mix embeddings of incompatible models. Old collections removed only after successful migration/cleanup.
 
 ## 7. Lifecycle and job orchestration
 
-**Milestone 06 source lifecycle.** Development-only submission and reindex create an ingest job and a queued snapshot. Snapshot states are queued → ingesting → ingested or failed. The branch and SHA fields may be null until resolution. The pin survives retries. A successful source transaction activates an ingested snapshot with embedding_version=source_only, semantic_indexed=false, indexed=0 and null summary. The tree lists retained paths. Coverage includes counts, exclusion reasons, warnings, lines, bytes and retained languages. Reindex requests fresh source even at the same SHA. The upstream /check route and semantic ready state belong to later indexing work.
+**Day 3 Milestone 02 lifecycle.** Development-only submission and reindex create an ingest job and a queued snapshot. Snapshot states are queued → ingesting → indexing → ready, with failures possible at either processing stage. The branch and SHA fields may be null until resolution. The pin survives retries. The source transaction requeues the same job ID as type `index`. Legacy `ingested` snapshots remain source-only until explicitly indexed. Index progress counts verified chunks. After exact scoped point-ID verification the final SQL transaction activates a ready snapshot with `semantic_indexed=true`. Failed candidates remain hidden from search and return `INDEX_FAILED` after scoped cleanup. The tree lists retained paths. Coverage includes counts, exclusion reasons, warnings, lines, bytes and retained languages. Reindex requests fresh source even at the same SHA. The upstream /check route remains planned. Dense search is internal.
 
 Optional Idempotency-Key values are 1–128 visible ASCII characters. A hashed key scoped to workspace and route replays the original receipt for up to 24 hours while the repository exists. A changed normalized body returns 409. Keys are capped at 48 times the workspace hourly limit. A duplicate root submission reuses a pending or successful ingestion. Poll the job for current state. Lists use ascending UUID cursors. Deletion fences work on the target and returns 409 if an unrelated job occupies the workspace slot.
 
 Defaults are 4 admissions per workspace and 12 globally per fixed UTC hour (INGESTION_WORKSPACE_PER_HOUR and INGESTION_GLOBAL_PER_HOUR). WORKER_CONCURRENCY=2, WORKER_POLL_SECONDS=5 and WORKER_LEASE_SECONDS=60. The worker applies the GitHub limits per retrieval attempt, disables nested HTTP retries and permits up to MAX_TRANSIENT_RETRIES additional attempts (default two). Rate limits stop the job. Retry delays are in seconds. Persistent deletion retries independently with capped exponential backoff. Download progress counts screened candidates. Persistence progress counts stored files.
 
-Future semantic snapshot lifecycle: queued → indexing → ready / failed; ready becomes outdated when upstream SHA changes; new snapshot on reindex. Keep prior snapshot readable with stale label. Switch active snapshot only after successful indexing. Deletion immediately tombstones repository and blocks all user operations; cleanup worker retries vector, checkpoint and SQL deletion. Cancel/fence active jobs and ensure they cannot recreate data after deletion.
+Future freshness checks will mark ready snapshots outdated when the upstream SHA changes. Reindex creates a new snapshot. Keep prior snapshot readable with stale label. Switch active snapshot only after successful indexing. Deletion immediately tombstones repository and blocks all user operations; cleanup worker retries vector, checkpoint and SQL deletion. Cancel/fence active jobs and ensure they cannot recreate data after deletion.
 
 Job: queued → running → succeeded / partial / failed; retryable errors requeue with delay. Expired running leases recovered with bounded attempts. Use PostgreSQL transaction with `FOR UPDATE SKIP LOCKED`, lease renewal and fenced completion. Enforce one active job per workspace (transactional admission) and two global AI jobs. Start worker with FastAPI lifespan; no separate paid worker for V1. Hosted sleep means no guaranteed continuous processing. Reconcile on startup; expose interrupted/queued state. Idempotent writes prevent duplicated chunks/findings on retries; provider calls may still incur repeat usage. Reserve usage before provider calls atomically, reconcile actual consumption afterwards, enforce configured daily global request/token limits.
 
 Patch: generating → invalid OR pending → approved / rejected. Export is separately gated; stale patches not exportable as current changes. Persist checkpoint and approval state; resume with thread ID only after authorization. Make resume idempotent and reconcile after a crash between checkpoint and SQL state updates. No external side effect in an interrupt node before approval.
 
-Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one active job per workspace, two global AI jobs, five chat submissions/minute/workspace, one review/hour/workspace, two transient retries. Max provider context/output tokens and daily global limits must be configured after smoke tests; fail closed until configured. Rate limit session creation and access-code attempts by IP and globally. Day 2 uses a database uniqueness constraint for one active job per workspace. AI limits are future requirements. Keep finite timeouts and bounded deadlines.
+Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one active job per workspace, two global AI jobs, five chat submissions/minute/workspace, one review/hour/workspace, two transient retries. Max provider context/output tokens and daily global limits must be configured after smoke tests; fail closed until configured. Rate limit session creation and access-code attempts by IP and globally. Day 2 uses a database uniqueness constraint for one active job per workspace. Chat uses local admission limits and a controlled CLI budget. Public AI access remains disabled. Keep finite timeouts and bounded deadlines.
 
 ## 8. Acceptance tests before frontend integration
 
@@ -208,4 +210,4 @@ Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one ac
 
 ## 9. Open items
 
-See the [Day 2 record](progress/DAY_02.md) for verified providers, schema and HTTP results. All chat, review, fix, test-generation and learning routes are planned. Hosting, account-wide quotas and production latency remain unverified. See [evaluation](EVALUATION.md) for benchmark criteria.
+See the [Day 2 record](progress/DAY_02.md) for verified providers, schema and HTTP results. Chat is restricted to controlled verification. Review, fix, test-generation and learning routes are planned. Hosting, account-wide quotas and production latency remain unverified. See [evaluation](EVALUATION.md) for benchmark criteria.

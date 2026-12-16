@@ -27,25 +27,34 @@ class GroqProvider:
     async def text(self, prompt: str) -> Result[str]:
         return await self._generate(prompt, None)
 
-    async def structured[T: BaseModel](self, prompt: str, schema: type[T]) -> Result[T]:
-        fmt = {"type": "json_schema", "json_schema": {
+    @staticmethod
+    def format_for(schema):
+        return {"type": "json_schema", "json_schema": {
             "name": schema.__name__, "strict": True, "schema": schema.model_json_schema(),
         }}
-        result = await self._generate(prompt, fmt)
+
+    def prompt_bytes(self, schema, system):
+        return (min(self.context, self.policy.budget.tokens_per_slot) - self.output
+                - len(json.dumps(self.format_for(schema)).encode()) - len(system.encode()) - 128)
+
+    async def structured[T: BaseModel](self, prompt: str, schema: type[T], *, system="") -> Result[T]:
+        result = await self._generate(prompt, self.format_for(schema), system)
         try:
             parsed = schema.model_validate_json(result.value, strict=True, extra="forbid")
         except ValidationError:
             raise ProviderError("invalid_structured_response") from None
         return Result(parsed, result.tokens, result.attempts)
 
-    async def _generate(self, prompt: str, fmt: dict | None) -> Result[str]:
+    async def _generate(self, prompt: str, fmt: dict | None, system: str = "") -> Result[str]:
         # Conservative UTF-8 allowance for synthetic input, schema and chat framing.
-        size = len(prompt.encode()) + len(json.dumps(fmt).encode()) + 128
+        size = len(system.encode()) + len(prompt.encode()) + len(json.dumps(fmt).encode()) + 128
         if not prompt.strip() or size + self.output > min(self.context, self.policy.budget.tokens_per_slot):
             raise ProviderError("context_limit")
         options = {"response_format": fmt} if fmt else {}
+        messages = [{"role": "system", "content": system}] if system else []
+        messages.append({"role": "user", "content": prompt})
         data, attempts = await self.policy.run(lambda: self.client.chat.completions.create(
-            model=self.model, messages=[{"role": "user", "content": prompt}],
+            model=self.model, messages=messages,
             max_completion_tokens=self.output, reasoning_effort="low", temperature=0,
             **options,
         ))

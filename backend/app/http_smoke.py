@@ -186,7 +186,7 @@ def run(ids):
             snap = BASE + "/snapshots/" + str(sid)
             check(a.get(REPOS).json()["items"] == [a.get(repo).json()], "repository listing")
             snapshot = a.get(snap).json()
-            check(snapshot["status"] == "ingested" and not snapshot["semantic_indexed"]
+            check(snapshot["status"] == "ready" and snapshot["semantic_indexed"]
                   and len(snapshot["tree"]) == snapshot["coverage"]["included"]
                   and a.get(repo + "/snapshots").json()["items"][0]["commit_sha"] == snapshot["commit_sha"],
                   "snapshot and retained paths")

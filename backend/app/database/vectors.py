@@ -31,6 +31,8 @@ class Scope(BaseModel):
         allowed = ("indexing", "ready") if writing else ("ready", "outdated")
         if snapshot is None or snapshot.embedding_version != VERSION or snapshot.status not in allowed:
             raise LookupError("Snapshot unavailable")
+        if (snapshot.summary_json or {}).get("index"):
+            raise LookupError("Managed index requires the semantic service")
         return snapshot.commit_sha
 
     def filter(self):
@@ -140,6 +142,74 @@ class VectorStore:
             if hit.payload != expected or str(hit.id) != expected["chunk_id"]:
                 raise LookupError("Invalid vector metadata")
         return hits
+
+    def write_chunks(self, scope: Scope, payloads: list[dict], vectors: list[list[float]]):
+        """Caller holds the fenced SQL workspace lock through upsert and read-back."""
+        if not 1 <= len(payloads) <= 16:
+            raise ValueError("Invalid batch")
+        required = scope.model_dump(mode="json") | META
+        points = []
+        for data, values in zip(payloads, vectors, strict=True):
+            if any(data.get(k) != v for k, v in required.items()):
+                raise LookupError("Scope mismatch")
+            points.append(q.PointStruct(id=data["chunk_id"], payload=data, vector=validate_vector(values, 384)))
+        with self._lock:
+            self.check()
+            self._client.upsert(self.collection, points=points, wait=True)
+            rows = self._client.retrieve(self.collection, ids=[p.id for p in points],
+                                         with_payload=True, with_vectors=True)
+            if {str(r.id): r.payload for r in rows} != {str(p.id): p.payload for p in points}:
+                raise LookupError("Incomplete vector batch")
+            for row in rows:
+                validate_vector(row.vector, 384)
+
+    def count_chunks(self, scope: Scope):
+        with self._lock:
+            self.check()
+            return self._client.count(self.collection, count_filter=scope.filter(), exact=True).count
+
+    def verify_ids(self, scope: Scope, expected: set[UUID]):
+        """A stale point can mask a missing point in a count-only check."""
+        remaining = expected.copy()
+        with self._lock:
+            self.check()
+            cursor = None
+            while True:
+                rows, cursor = self._client.scroll(
+                    self.collection, scroll_filter=scope.filter(), offset=cursor, limit=128,
+                    with_payload=False, with_vectors=False)
+                for row in rows:
+                    key = UUID(str(row.id))
+                    if key not in remaining:
+                        raise LookupError("Unexpected index point")
+                    remaining.remove(key)
+                if cursor is None:
+                    break
+                if not rows:
+                    raise LookupError("Incomplete vector scan")
+        if remaining:
+            raise LookupError("Missing index points")
+
+    def query_chunks(self, scope: Scope, vector, limit: int, version: str):
+        filters = scope.filter()
+        filters.must.append(q.FieldCondition(key="chunker_version", match=q.MatchValue(value=version)))
+        with self._lock:
+            self.check()
+            return self._client.query_points(self.collection, query=validate_vector(vector, 384),
+                                             query_filter=filters, limit=limit, with_payload=True,
+                                             with_vectors=False).points
+
+    def discard_index(self, session: Session, scope: Scope):
+        """For an unpublished candidate only. Called under worker fencing."""
+        row = session.scalar(owned_snapshot(scope.workspace_id, scope.repository_id, scope.snapshot_id)
+                             .where(Snapshot.status == "indexing", Snapshot.embedding_version == VERSION))
+        if row is None:
+            raise LookupError("Index unavailable")
+        with self._lock:
+            self.check()
+            self._client.delete(self.collection, points_selector=q.FilterSelector(filter=scope.filter()), wait=True)
+            if self.count_chunks(scope):
+                raise RuntimeError("Incomplete vector cleanup")
 
     def purge_snapshot(self, session: Session, workspace: UUID, repository: UUID, snapshot: UUID):
         # Worker only. Normal user authorization deliberately excludes tombstones.

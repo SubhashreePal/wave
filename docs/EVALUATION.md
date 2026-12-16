@@ -1,8 +1,12 @@
 # WAVE — Evaluation specification
 
-Version 1.0 | Day 2 status review | Compatible with PRD v1.2 and API_CONTRACT.md
+Version 1.0 | Day 3 preliminary evaluation | Compatible with PRD v1.2 and API_CONTRACT.md
 
-**Benchmark status** — Planned. [Day 2](progress/DAY_02.md) measured local performance and verified storage, synthetic embeddings and ingestion of pypa/sampleproject. Those engineering checks do not measure repository retrieval quality or satisfy the controlled benchmark below. No accuracy target has been demonstrated.
+**Benchmark status** — Preliminary, unreviewed. See the [method and adjudication](../evaluation/results/README.md), [fixture annotations](../evaluation/ground_truth.json) and [run artifact](../evaluation/results/day03.json). The owner authorized a preliminary run before annotation review. Both splits use 10 answerable and 3 unsupported questions. No prompt or threshold tuning was performed. Only H10 and H12 used Groq. Review issues, clean controls, fixes, test targets, hybrid retrieval, repeated generation and release acceptance remain pending.
+
+MRR@5 averages the reciprocal first matching rank over answerable questions, with zero on a miss. Match a whole annotated span inside one retrieved chunk using Unicode offsets. Compare the same top five before and after filtering at 0.60. Empty negative retrieval is a separate measure from answer abstention.
+
+**Historical baseline.** [Day 2](progress/DAY_02.md) measured local performance and verified storage, synthetic embeddings and ingestion of pypa/sampleproject. Those engineering checks do not measure repository retrieval quality or satisfy the controlled benchmark below. No accuracy target has been demonstrated.
 
 ## 1. Purpose
 

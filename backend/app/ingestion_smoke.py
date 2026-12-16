@@ -3,13 +3,18 @@ import argparse
 import asyncio
 import hashlib
 import logging
+from time import perf_counter
 from uuid import UUID, uuid4
 
 import httpx
+import psutil
+
+from .core.errors import ApiError
+from .services import semantic
 from sqlalchemy import select
 
 from .core.config import GitHubSettings, Settings, VectorSettings
-from .database.models import IdempotencyKey, IngestionUsage, Job, Repository, Snapshot, SourceFile, Workspace
+from .database.models import CodeChunk, Conversation, IdempotencyKey, IngestionUsage, Job, Repository, Snapshot, SourceFile, Workspace
 from .database.vectors import Scope
 from .github_smoke import URL
 from .main import create_app, storage
@@ -47,7 +52,7 @@ def compare(db, scope, data):
     snap = db.get(Snapshot, scope.snapshot_id)
     files = db.scalars(select(SourceFile).where(SourceFile.snapshot_id == snap.id)).all()
     check(snap.commit_sha == data.metadata.commit_sha and snap.tree_sha == data.metadata.tree_sha
-          and snap.status == "ingested", "pinned commit and tree")
+          and snap.status == "ready", "pinned commit and tree")
     expected = {f.path: (f.content_hash, f.line_count, f.blob_sha, f.modified) for f in data.files}
     actual = {f.path: (f.content_hash, f.line_count, f.blob_sha, f.modified) for f in files}
     check(expected == actual and len(files) == data.coverage.included and all(
@@ -63,10 +68,60 @@ def empty(db, ids, sid):
         keys = [str(w) for w in ids] if model is IngestionUsage else ids
         if db.scalar(select(column).where(column.in_(keys)).limit(1)):
             return False
-    return sid is None or db.scalar(select(SourceFile.id).where(SourceFile.snapshot_id == sid)) is None
+    return sid is None or all(db.scalar(select(m.id).where(m.snapshot_id == sid)) is None
+                              for m in (SourceFile, CodeChunk, Conversation))
 
 
-async def run():
+class MeasuredWorker(Worker):
+    async def process(self, ticket):
+        if ticket.kind == "chat":
+            metrics = await super().process(ticket)
+            print("Retrieval ms, generation ms, total tokens", metrics, flush=True)
+            return metrics
+        if ticket.kind != "index":
+            return await super().process(ticket)
+        process = psutil.Process()
+        before = process.memory_info().rss
+        started = perf_counter()
+        await super().process(ticket)
+        info = process.memory_info()
+        print("Index seconds", round(perf_counter() - started, 3),
+              "RSS before/after MiB", round(before / 2**20, 1), round(info.rss / 2**20, 1),
+              "process peak MiB", round(getattr(info, "peak_wset", 0) / 2**20, 1) or "unavailable", flush=True)
+
+
+def verify_index(db, scope):
+    chunks = db.scalars(select(CodeChunk).where(CodeChunk.snapshot_id == scope.snapshot_id)).all()
+    snap = db.get(Snapshot, scope.snapshot_id)
+    points = storage.vectors.count_chunks(scope)
+    check(points == len(chunks) == snap.coverage_json["indexed_chunks"] > 0, "SQL and Qdrant counts")
+    print("Points", points, "max tokens", max(c.token_count for c in chunks),
+          "symbols", snap.summary_json["symbols"], flush=True)
+
+
+async def queries(worker, scope, foreign):
+    await worker.call(verify_index, scope)
+    try:
+        await semantic.search(worker.transaction, storage, scope.model_copy(update={"workspace_id": foreign}), "test")
+    except ApiError as exc:
+        check(exc.code == "RESOURCE_NOT_FOUND", "foreign semantic read hidden")
+    else:
+        raise RuntimeError("Foreign semantic read")
+    for query in ("Which function adds one to a number?",
+                  "Where is add_one tested with unittest?",
+                  "Where is the command line entry point main defined?",
+                  "Where are build dependencies and package metadata configured?"):
+        start = perf_counter()
+        hits = await semantic.search(worker.transaction, storage, scope, query, k=3)
+        print(query, round(1000 * (perf_counter() - start)), "ms", flush=True)
+        if not hits:
+            raise RuntimeError("Missing search results")
+        for hit in hits:
+            p = hit.provenance
+            print(p["file_path"], p["symbol"], p["start_line"], p["end_line"], round(hit.score, 5), flush=True)
+
+
+async def run(chat_check=None):
     settings = Settings(worker_poll_seconds=2, worker_concurrency=1)
     if settings.production or VectorSettings().qdrant_mode != "local":
         raise RuntimeError("Local development only")
@@ -90,7 +145,7 @@ async def run():
     ids = []
     sid = None
     async with httpx.AsyncClient(**options) as a, httpx.AsyncClient(**options) as b:
-        worker = Worker(app.state.transaction, storage, settings, scope=ids, github=github, fetch=capture)
+        worker = MeasuredWorker(app.state.transaction, storage, settings, scope=ids, github=github, fetch=capture)
         async with worker:
             try:
                 for client in (a, b):
@@ -109,6 +164,11 @@ async def run():
                 check((await a.get(repo)).json()["active_snapshot"]["id"] == str(sid) and
                       (await a.get(snap)).json()["commit_sha"] == observed[0].metadata.commit_sha, "API snapshot")
                 await worker.call(compare, scope, observed[0])
+                if chat_check:
+                    await worker.call(verify_index, scope)
+                    await chat_check(app, worker, scope, a, b)
+                else:
+                    await queries(worker, scope, ids[1])
                 for path in (repo, snap, BASE + "/jobs/" + row["job_id"]):
                     check((await b.get(path)).status_code == 404, "foreign read hidden")
                 removed = await a.delete(repo)

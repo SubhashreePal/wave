@@ -11,6 +11,16 @@ class Storage:
         self._lock = Lock()
         self._engine = None
         self._vectors = None
+        self._encoder = None
+
+    @property
+    def encoder(self):
+        with self._lock:
+            if self._encoder is None:
+                from ..providers.local import FastEmbedProvider
+
+                self._encoder = FastEmbedProvider(EmbeddingSettings())
+            return self._encoder
 
     @property
     def engine(self):
@@ -32,11 +42,11 @@ class Storage:
         with transaction(self.engine) as session:
             if session.scalar(text("SELECT 1")) != 1 or session.scalar(
                 text("SELECT version_num FROM alembic_version")
-            ) != "0002":
+            ) != "0004":
                 raise RuntimeError("Schema unavailable")
-            session.execute(text("SELECT w.id, r.id, s.tree_sha, f.blob_sha, j.id, k.key, u.count "
+            session.execute(text("SELECT w.id, r.id, s.tree_sha, f.blob_sha, j.id, k.key, u.count, c.start_offset "
                                  "FROM workspaces w, repositories r, snapshots s, source_files f, "
-                                 "jobs j, idempotency_keys k, ingestion_usage u LIMIT 0"))
+                                 "jobs j, idempotency_keys k, ingestion_usage u, code_chunks c, conversations, messages LIMIT 0"))
 
     def readiness(self):
         checks = {}
