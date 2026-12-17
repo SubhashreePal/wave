@@ -7,7 +7,7 @@ from ..api.schemas import ErrorInfo, ErrorResponse
 ERRORS = {
     "INVALID_GITHUB_URL": (400, "Expected a public GitHub repository root URL."),
     "IDEMPOTENCY_CONFLICT": (409, "This key was already used for a different request."),
-    "QUOTA_EXHAUSTED": (429, "Hourly ingestion limit reached."),
+    "QUOTA_EXHAUSTED": (429, "Hourly usage limit reached."),
     "SESSION_REQUIRED": (401, "A valid session is required."),
     "SESSION_EXPIRED": (401, "The session has expired."),
     "INVALID_ORIGIN": (403, "Request origin is not allowed."),

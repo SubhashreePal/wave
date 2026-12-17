@@ -12,7 +12,7 @@ The browser accesses a same-origin server-side proxy. `POST /sessions` issues a 
 
 Paths below are relative to `/api/v1` except health and readiness. All POST job endpoints accept one optional `Idempotency-Key` header scoped to workspace, endpoint and body digest. Identical retries return the existing receipt, a different payload returns 409 and multiple key headers return 422. Responses are JSON unless marked otherwise. Resource GETs include their ID, created_at and snapshot_id where applicable.
 
-Day 3 exposes 16 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. The Day 2 unlock route returns 403 LIVE_ACCESS_REQUIRED for authenticated valid requests. Its 200 response remains a future contract. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
+Day 4 exposes 20 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. The Day 2 unlock route returns 403 LIVE_ACCESS_REQUIRED for authenticated valid requests. Its 200 response remains a future contract. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
 
 | Method | Path | Request | Success response |
 |---|---|---|---|
@@ -31,9 +31,10 @@ Day 3 exposes 16 operations in the development OpenAPI schema. Start with POST /
 | GET | /jobs/{id} | — | 200 job status and progress |
 | POST | /chat | snapshot_id, question, conversation_id (optional) | 202 job_id, conversation_id |
 | GET | /conversations/{id}/messages | cursor, limit | 200 items, next_cursor |
-| POST (planned) | /reviews | snapshot_id | 202 review_id, job_id |
-| GET (planned) | /reviews/{id} | — | 200 review status, coverage, finding counts |
-| GET (planned) | /reviews/{id}/findings | cursor, limit, severity (optional) | 200 items, next_cursor |
+| POST | /reviews | snapshot_id | 202 review_id, job_id |
+| GET | /reviews | repository_id, snapshot_id, cursor, limit (optional) | 200 items, next_cursor |
+| GET | /reviews/{id} | — | 200 review status, coverage, finding counts |
+| GET | /reviews/{id}/findings | cursor, limit, severity, category (optional) | 200 items, next_cursor |
 | POST (planned) | /fixes | finding_id | 202 patch_id, job_id |
 | GET (planned) | /fixes/{id} | — | 200 patch and approval status |
 | POST (planned) | /fixes/{id}/approve | patch_digest | 200 patch_id, status |
@@ -91,10 +92,14 @@ The last six conversation messages are subject to the prompt budget. Conversatio
 {"snapshot_id":"snap_001"}
 ```
 
+Submit only `snapshot_id` for a ready, owned snapshot. A workspace can start one review per rolling hour. The optional Idempotency-Key replays the receipt for 24 hours within that workspace. Changing snapshots under the same key returns 409. Without a key the same active review returns its existing receipt. Other concurrent submissions return 409. Poll `GET /jobs/{id}` for three stages (static analysis, graph completion, report publication). Normal requests cannot enable AI and report `live_ai_disabled`.
+
+Review lists use ascending UUIDs. Findings use ascending priority with a finding UUID cursor. Category matches the graph role (bug, security or quality). Static-only findings have a null agent. The provenance array preserves each assessment. Foreign resources and invalid cursor targets return 404. The report includes repository, snapshot, commit, job, UTC timestamps, execution details and a summary with separate workflow_completed and coverage_complete flags. Reported requests and tokens exclude unknown outcomes. Reserved roles with uncertain results are listed under unknown_outcomes.
+
 Review response includes `status`, `snapshot_id`, `coverage` (eligible_python_files, static_scanned_files, ai_reviewed_files, skipped_files, failed_agents), `findings_count`, `warnings`. Findings are paginated separately. Static analysis and AI coverage reported independently; a file counts as AI-reviewed only after required review passes succeed. Do not conflate partial coverage with complete review.
 
 ```json
-{"id":"finding_001","review_id":"review_001","snapshot_id":"snap_001","agent":"bug","category":"error_handling","severity":"medium","title":"Potential division by zero","file_path":"utils/metrics.py","start_line":12,"end_line":12,"evidence":"return total / count","explanation":"Count may be zero.","impact":"Possible runtime exception.","recommendation":"Validate count before division.","confidence":"medium","verification_status":"evidence_supported","static_rule_ids":[]}
+{"id":"finding_001","review_id":"review_001","snapshot_id":"snap_001","agent":"bug","category":"bug","severity":"medium","title":"Potential division by zero","file_path":"utils/metrics.py","start_line":12,"end_line":12,"evidence":"return total / count","explanation":"Count may be zero.","impact":"Possible runtime exception.","recommendation":"Validate count before division.","confidence":"medium","verification_status":"evidence_supported","static_rule_ids":[]}
 ```
 
 Severity: high, medium, low, info. Verification: tool_supported, evidence_supported, unverified, rejected. Rejected findings excluded from normal results. Evidence-supported means valid source and plausible concern, not confirmed defect. Keep agent provenance when deduplicating.
@@ -147,7 +152,7 @@ Async failures use the same error object within job responses. Retry only transi
 
 ## 5. PostgreSQL logical schema
 
-Migration 0004 contains ten application tables named workspaces, repositories, snapshots, source_files, code_chunks, conversations, messages, jobs, idempotency_keys and ingestion_usage. Other tables below describe future work. Cleanup currently uses jobs.
+Migration 0005 contains twelve application tables named workspaces, repositories, snapshots, source_files, code_chunks, conversations, messages, jobs, idempotency_keys, ingestion_usage, reviews and findings. Other tables below describe future work. Cleanup currently uses jobs.
 
 UUID primary keys, UTC timestamptz, foreign keys and indexes on all ownership/lookup fields. Use migrations (Alembic). For snapshot-bound children enforce composite foreign keys or equivalent transactional integrity so workspace, repository and snapshot cannot disagree. JSONB for structured findings/metadata, not credentials. All child access via owning workspace joins.
 
@@ -161,8 +166,8 @@ UUID primary keys, UTC timestamptz, foreign keys and indexes on all ownership/lo
 | jobs | id, workspace_id FK, snapshot_id nullable, type, status, stage, input_json, result_json, error_json, attempts, lease_owner, lease_until, next_attempt_at, created_at, updated_at |
 | conversations | id, snapshot_id FK, created_at |
 | messages | id, conversation_id FK, position, role, content, citations_json, grounding_status, created_at |
-| reviews | id, snapshot_id FK, job_id FK, status, coverage_json, warnings_json |
-| findings | id, review_id FK, source_file_id FK, category, severity, start_line, end_line, evidence, title, explanation, impact, recommendation, confidence, verification_status, provenance_json, dedup_key; UNIQUE(review_id,dedup_key) |
+| reviews | id, snapshot_id FK, job_id FK, commit_sha, status, created_at, started_at, finished_at, coverage_json, warnings_json, execution_json, summary_json |
+| findings | id, review_id FK, snapshot_id FK, source_file_id FK, priority, category, severity, start_line, end_line, evidence, title, explanation, impact, recommendation, confidence, verification_status, provenance_json, dedup_key; UNIQUE(review_id,dedup_key) |
 | patches | id, finding_id FK, snapshot_id FK, diff, digest, applicability_status, approval_status, explanation, graph_thread_id UNIQUE, decided_at |
 | generated_tests | id, snapshot_id FK, source_file_id FK, symbol, code, syntax_status, execution_status, assumptions_json |
 | roadmaps | id, review_id FK, topics_json, created_at |

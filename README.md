@@ -4,13 +4,13 @@
 
 WAVE helps students, junior developers and open-source contributors explore public Python repositories. The long-term goal is to connect evidence from real code to review, guided fixes, tests and learning.
 
-> **Day 3 of 7 — Integrated evaluation checkpoint.** Controlled verification answers questions from screened source with commit-pinned citations. Live AI remains disabled on the normal server.
+> **Day 4 of 7 — Persistent review.** The authenticated review API queues a LangGraph workflow that combines Ruff and Bandit with optional bug, security and quality reviewers. The named response format passed a controlled synthetic review. Live AI remains disabled on the normal server.
 
 Project duration: 14–20 December 2026 · Product owner: Subhashree Pal
 
 ## What WAVE is
 
-**Available today** — A local FastAPI backend with 16 documented operations. The worker stores screened source at a specific Git commit. The API exposes file paths, coverage and job state. The worker uses local FastEmbed. The chat API requires a scoped provider available only inside the opt-in smoke process.
+**Available today** — A local FastAPI backend with 20 documented operations. The worker stores screened source at a specific Git commit. The API exposes file paths, coverage and job state. The worker uses local FastEmbed. The chat API requires a scoped provider available only inside the opt-in smoke process.
 
 The MVP roadmap has six modules. The first module has ingestion, source analysis, chunking and dense search in place.
 
@@ -41,14 +41,14 @@ The MVP roadmap has six modules. The first module has ingestion, source analysis
 | [AGENTS.md](AGENTS.md) | Development instructions and constraints for Codex | Written |
 | [Day 2 completion](docs/progress/DAY_02.md) | Decisions, QA and measured limitations | Verified development baseline |
 | [Day 3 results](docs/progress/DAY_03.md) | Analysis, indexing, chat and QA | 213 tests passed |
-| [Day 4 handoff](docs/progress/DAY_04_HANDOFF.md) | Review orchestration and static analysis | Planned |
+| [Day 4 handoff](docs/progress/DAY_04_HANDOFF.md) | Review orchestration and static analysis | Persistent review tested on Neon with mock specialists |
 
 ## Backend architecture and stack
 
 | Layer | Day 2 implementation |
 |---|---|
 | HTTP | Python, FastAPI, Uvicorn and Pydantic. Anonymous HttpOnly session cookie and restricted origins |
-| Storage | Neon PostgreSQL via SQLAlchemy and Psycopg. Alembic revision 0004, ten application tables |
+| Storage | Neon PostgreSQL via SQLAlchemy and Psycopg. Alembic revision 0005, twelve application tables |
 | Worker | In-process polling, PostgreSQL leases and stale-write protection |
 | GitHub | HTTPX read-only REST requests, commit and blob verification, screened text |
 | Embeddings | FastEmbed on CPU, BAAI/bge-small-en-v1.5, 384 dimensions |
@@ -59,7 +59,7 @@ A submission transaction creates the repository, snapshot and job. The API retur
 
 ## Current limitations
 
-- No public search endpoint, unrestricted chat, reviews, agents, generated fixes or tests, learning reports or frontend. The upstream freshness route is deferred.
+- No public search endpoint, unrestricted chat, generated fixes or tests, learning reports or frontend. The upstream freshness route is deferred.
 - Application AI remains disabled. Hosting, account-wide quotas and combined server plus model memory remain unverified. No deployment is active.
 - Run one server process. The worker needs a running backend. Qdrant Local requires persistent storage. Qdrant Cloud remains a possible future deployment choice.
 - Only submit public repositories. Screening can miss secrets. Eligible text is stored in Neon. WAVE does not execute repository code or send it to an AI service during ingestion.
@@ -77,7 +77,7 @@ A submission transaction creates the repository, snapshot and job. The API retur
 | 6 | 19 Dec | Frontend integration and evaluation |
 | 7 | 20 Dec | Deployment, documentation and demo |
 
-Days 1 and 2 are complete. Later days are planned and require product-owner approval. The [benchmark protocol](docs/EVALUATION.md) is defined. Retrieval, citation and review accuracy are still unmeasured.
+Days 1–4 are complete. Day 3 retrieval and citation results are preliminary. Formal review accuracy remains unmeasured. See the [benchmark protocol](docs/EVALUATION.md).
 
 ## Local setup
 
@@ -144,6 +144,26 @@ Use the following commands individually. Run storage and HTTP checks with the no
 | `.\.venv\Scripts\python.exe -m backend.app.ingestion_smoke --live` | ASGI submission, GitHub, Neon, local indexing, four searches and scoped cleanup |
 | `.\.venv\Scripts\python.exe -m backend.app.http_smoke --live` | Real loopback HTTP and two successive Uvicorn processes |
 | `.\.venv\Scripts\python.exe -m backend.app.provider_smoke --live --provider groq` | Separately authorized synthetic Groq check using account quota |
+
+[Day 4 evaluation and QA](docs/progress/DAY_04.md) records 253 passing tests, preliminary fixture results and limitations. The [Day 5 handoff](docs/progress/DAY_05_HANDOFF.md) covers planned work only.
+
+## Day 4 static analysis
+
+Install the updated pins with `.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt`. Run `.\.venv\Scripts\python.exe -m pytest backend/tests/test_review.py -q` from the project root with the Day 3 tokenizer cache. The offline tests use the real compiled graph and analyzer binaries, synthetic persisted source, SQLite and temporary Qdrant storage. A controlled case checks unused imports, dynamic evaluation and an undefined name. The original held-out dispatch module serves as a clean control.
+
+The [internal graph](docs/ARCHITECTURE.md#day-4-milestone-01-static-graph) requires an owned, ready snapshot. Results are potential issues for investigation.
+
+## Persistent reviews
+
+Apply migration `0005` before starting the worker. Submit an owned ready snapshot to `POST /api/v1/reviews`, poll the returned job and read the [report and findings](docs/API_CONTRACT.md). Normal sessions receive static analysis with an explicit partial result because live AI is disabled.
+
+Run `.\.venv\Scripts\python.exe -m pytest backend/tests/test_reports.py -q` offline. The opt-in command `.\.venv\Scripts\python.exe -m evaluation.persistent_review --neon` writes temporary workspaces to the configured development database. It uses local fixture transport, temporary local vectors and mock specialists. The controlled run scanned three files and combined four observations into three findings. Each specialist saw two of six chunks. No file had complete AI coverage. SQL and vector cleanup passed.
+
+## Day 4 specialist verification
+
+Run `.\.venv\Scripts\python.exe -m pytest backend/tests/test_specialists.py -q` with the same cache. The default review still runs only static tools. The controlled fixture command `.\.venv\Scripts\python.exe -m evaluation.review_smoke --live` requires separate authorization and quota. It uses local synthetic files, isolated SQL and Qdrant, and up to three real Groq requests. It does not fetch from GitHub.
+
+The first live attempt produced no accepted AI findings. Named response fields replaced positional arrays after that run. The 02B run accepted all three expected findings with exact source quotes and flagged none of the three clean controls. Each role reviewed only its selected chunks. See [expectations and outcomes](evaluation/specialist_expectations.md). No specialist accuracy claim is supported.
 
 ## Preliminary evaluation
 

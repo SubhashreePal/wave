@@ -22,6 +22,7 @@ class Workspace(Record, Base):
     __tablename__ = "workspaces"
     session_hash: Mapped[str] = mapped_column(unique=True)
     live_enabled: Mapped[bool] = mapped_column(server_default=text("false"))
+    last_review_at: Mapped[datetime | None]
     last_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(index=True)
     deleted_at: Mapped[datetime | None]
@@ -123,10 +124,60 @@ class Job(Record, Base):
     __table_args__ = (
         ForeignKeyConstraint(["workspace_id", "snapshot_id"], ["snapshots.workspace_id", "snapshots.id"]),
         CheckConstraint("status IN ('queued','running','succeeded','partial','failed')", name="job_status"),
+        UniqueConstraint("id", "snapshot_id", name="uq_job_snapshot"),
         CheckConstraint("attempts >= 0", name="nonnegative_attempts"),
         Index("ix_job_schedule", "status", "next_attempt_at"),
         Index("uq_active_job", "workspace_id", unique=True,
               postgresql_where=text("status IN ('queued','running')")),
+    )
+
+
+class Review(Record, Base):
+    __tablename__ = "reviews"
+    job_id: Mapped[UUID] = mapped_column(unique=True)
+    snapshot_id: Mapped[UUID] = mapped_column(index=True)
+    commit_sha: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="queued")
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+    coverage_json: Mapped[dict] = mapped_column(default=dict)
+    warnings_json: Mapped[dict] = mapped_column(default=dict)
+    execution_json: Mapped[dict] = mapped_column(default=dict)
+    summary_json: Mapped[dict] = mapped_column(default=dict)
+    __table_args__ = (
+        ForeignKeyConstraint(["job_id", "snapshot_id"], ["jobs.id", "jobs.snapshot_id"], name="fk_review_job"),
+        UniqueConstraint("id", "snapshot_id", name="uq_review_snapshot"),
+        CheckConstraint("status IN ('queued','running','succeeded','partial','failed')", name="review_status"),
+    )
+
+
+class ReviewFinding(Record, Base):
+    __tablename__ = "findings"
+    review_id: Mapped[UUID]
+    snapshot_id: Mapped[UUID]
+    source_file_id: Mapped[UUID] = mapped_column(index=True)
+    dedup_key: Mapped[str]
+    priority: Mapped[int]
+    category: Mapped[str]
+    severity: Mapped[str]
+    confidence: Mapped[str]
+    verification_status: Mapped[str]
+    start_line: Mapped[int]
+    end_line: Mapped[int]
+    evidence: Mapped[str]
+    title: Mapped[str]
+    explanation: Mapped[str]
+    impact: Mapped[str | None]
+    recommendation: Mapped[str]
+    provenance_json: Mapped[dict]
+    __table_args__ = (
+        ForeignKeyConstraint(["review_id", "snapshot_id"], ["reviews.id", "reviews.snapshot_id"],
+                             name="fk_finding_review", ondelete="CASCADE"),
+        ForeignKeyConstraint(["snapshot_id", "source_file_id"], ["source_files.snapshot_id", "source_files.id"],
+                             name="fk_finding_source"),
+        UniqueConstraint("review_id", "dedup_key", name="uq_review_dedup"),
+        UniqueConstraint("review_id", "priority", name="uq_review_priority"),
+        CheckConstraint("start_line >= 1 AND end_line >= start_line", name="finding_lines"),
     )
 
 

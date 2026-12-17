@@ -8,12 +8,15 @@ from uuid import UUID, uuid4
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
-from ..database.models import CodeChunk, Conversation, Message, IdempotencyKey, IngestionUsage, Job, Repository, Snapshot, SourceFile, Workspace
+from ..database.models import (
+    CodeChunk, Conversation, Message, IdempotencyKey, IngestionUsage, Job, Repository, Review,
+    ReviewFinding, Snapshot, SourceFile, Workspace,
+)
 from . import jobs, sessions
 from .github import GitHubError
 from .retrieval import Retrieval
 
-TYPES = ("ingest", "index", "chat", "repo_cleanup", "cleanup")
+TYPES = ("ingest", "index", "chat", "review", "repo_cleanup", "cleanup")
 MESSAGES = {
     "REPOSITORY_INACCESSIBLE": "Public repository unavailable.",
     "UNSUPPORTED_LANGUAGE": "No usable Python source.",
@@ -25,6 +28,7 @@ MESSAGES = {
     "LIVE_ACCESS_REQUIRED": "Live AI disabled.",
     "STORAGE_UNAVAILABLE": "Storage unavailable.",
     "INTERNAL_ERROR": "Repository processing failed.",
+    "REVIEW_FAILED": "Repository review failed.",
     "INDEX_FAILED": "Local semantic indexing failed.",
 }
 
@@ -76,10 +80,10 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
             ((Job.type != "cleanup") & Workspace.deleted_at.is_(None) & (Workspace.expires_at > current)
              & (Workspace.last_seen_at > current - sessions.IDLE))))
     if running >= settings.max_global_ai_jobs:
-        active_chat = db.scalar(select(func.count()).select_from(Job).where(
-            Job.type == "chat", Job.status == "running", Job.lease_until > current))
-        if active_chat >= settings.max_global_ai_jobs:
-            query = query.where(Job.type != "chat")
+        active_ai = db.scalar(select(func.count()).select_from(Job).where(
+            Job.type.in_(("chat", "review")), Job.status == "running", Job.lease_until > current))
+        if active_ai >= settings.max_global_ai_jobs:
+            query = query.where(Job.type.not_in(("chat", "review")))
     if settings.production:
         query = query.where(Job.type.not_in(("ingest", "index")))
     if scope is not None:
@@ -111,6 +115,10 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
         url = f"https://github.com/{repo.owner}/{repo.name}"
         if snapshot.commit_sha:
             pinned = snapshot.branch, snapshot.commit_sha, snapshot.tree_sha
+    if job.type == "review":
+        from . import review_jobs
+        if not review_jobs.claim(db, job, current, retries):
+            return None
     if job.type == "chat" and job.attempts:
         # An interrupted external generation may already have been charged.
         job.status, job.stage = "failed", "interrupted"
@@ -125,6 +133,8 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
     job.lease_until = current + timedelta(seconds=settings.worker_lease_seconds)
     job.status = "running"
     job.stage = "fetching_metadata" if url else "cleaning"
+    if job.type == "review":
+        job.stage = "validating_snapshot"
     if job.type == "chat":
         job.stage = "retrieving"
     if job.type == "index":
@@ -269,6 +279,8 @@ def purge(db, ticket, storage):
     db.execute(update(Repository).where(Repository.id.in_(repos)).values(active_snapshot_id=None))
     db.execute(delete(IdempotencyKey).where(IdempotencyKey.workspace_id == workspace,
                                              IdempotencyKey.repository_id.in_(repos)))
+    db.execute(delete(ReviewFinding).where(ReviewFinding.snapshot_id.in_(snapshots)))
+    db.execute(delete(Review).where(Review.snapshot_id.in_(snapshots)))
     conversations = select(Conversation.id).where(Conversation.snapshot_id.in_(snapshots))
     db.execute(delete(Message).where(Message.conversation_id.in_(conversations)))
     db.execute(delete(Conversation).where(Conversation.snapshot_id.in_(snapshots)))

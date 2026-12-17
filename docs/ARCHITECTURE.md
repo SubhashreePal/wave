@@ -1,12 +1,12 @@
 # WAVE — Architecture
 
-**Status:** Day 3 Milestone 04. Health, readiness, provider adapters, storage, anonymous sessions, scoped reads, leased job execution, durable GitHub source ingestion and cleanup are implemented. See README for measured results. Technology and provider choices marked *proposed* are not confirmed.
+**Status:** Day 4 Milestone 03. Health, readiness, provider adapters, storage, anonymous sessions, scoped reads, leased job execution, durable GitHub source ingestion and cleanup are implemented. See README for measured results. Technology and provider choices marked *proposed* are not confirmed.
 
 ---
 
 ## 1. System overview
 
-WAVE is a **modular monolith**. One FastAPI process runs the API, services and leased worker. Day 3 connects internal source analysis, persistent indexing and dense search. Repository chat is restricted to a scoped verification run. Review remains planned. See the [Day 2 record](progress/DAY_02.md).
+WAVE is a **modular monolith**. One FastAPI process runs the API, services and leased worker. Day 3 connects internal source analysis, persistent indexing and dense search. Repository chat is restricted to a scoped verification run. Static review runs internally. Specialist review requires an explicitly injected team. Persistent review jobs remain planned. See the [Day 2 record](progress/DAY_02.md).
 
 Why:
 
@@ -185,6 +185,37 @@ Retrieving about five chunks suits many questions but is **not sufficient for re
 ---
 
 ## 6. Multi-agent architecture (LangGraph)
+
+### Day 4 Milestone 01 static graph
+
+The internal entry point is `await services.review.run_review(transaction, workspace_id, repository_id, ReviewRequest(snapshot_id=...))`. Supply a server-authenticated workspace. The graph runs off the event loop with tracing disabled, no checkpointer and zero request and token budgets. LangGraph 1.3.4 executes a fixed sequence.
+
+1. Validate ownership, expiry, ready state and the immutable commit.
+2. Read screened Python source through the existing snapshot reader. Close the SQL transaction before subprocess work.
+3. Run Ruff 0.17.7 and Bandit 1.9.4 serially. Materialize only UTF-8 source copies with generated flat filenames and normalized physical newlines. Never copy repository config. Ruff uses isolated E9, F and B checks without fixes, cache or noqa suppression. Bandit runs with isolated Python, ignores nosec and restricts plugin discovery to its own distribution. The runner passes a minimal environment and never uses a shell.
+4. Recheck SQL ownership and source identity. Map valid one-based physical ranges to contiguous stored chunks and their AST symbols. Validate source and chunk hashes, offsets, IDs and commit. Bound evidence excerpts to 1,024 characters. The result retains references and drops the full source context.
+
+Each analyzer has up to 50 files and 512 KiB of source, a 12-second process deadline, a sampled 256 MiB process-tree RSS guard, a 1 MiB JSON limit and 100 diagnostics. A process-local semaphore allows one analyzer at a time. The RSS monitor is a sampling guard, not OS-level containment. Temporary directories are removed on normal and exceptional exit. Empty, unsafe, over-budget and incompatible-encoding sources are reported as skipped. File errors and tool failures produce warnings. Static coverage counts files both tools scanned. A result cap makes the run partial. AI coverage remains zero.
+
+The internal category is the review role (bug, security or quality). UUIDv5 identity uses immutable source, location, tool, rule and message. Tool version and native severity are recorded separately from WAVE severity. Ruff confidence is unknown. Bandit severity and confidence come from its report. Tool-supported findings require investigation. Agent outputs have separate state slots. Milestone 01 used this graph internally.
+
+### Day 4 Milestone 02 specialist graph
+
+Passing a scoped `Specialists` instance to `run_review` extends the compiled graph after static normalization. Selection runs three role-specific semantic queries and prioritizes matching static hints, AST symbols, source patterns and adjacent definitions. It packs at most five whole Python chunks per role. Oversized chunks are omitted. Prompt-local E1, E2 and subsequent IDs map to immutable SQL chunk IDs. The service rehydrates the authorized source before each call and after the join. A revoked scope blocks publication.
+
+Three parallel graph branches share a semaphore (one by default, configurable up to three). Each gets at most one budgeted request. A complete plan reserves up to 4,608 tokens in three 1,536-token slots including schema, system instructions, framing and completion. The revised verification path caps completions at 320 tokens. It shares the CLI daily reservations and disables SDK and policy retries. The ordinary server has no injected team.
+
+Each specialist returns a role-specific array of zero to two named records. Validation checks fields, supplied evidence ID, exact source quote and unsupported location claims. The server assigns the role, finding ID and citation. Observations, potential issues and investigation requests remain unverified until claim adjudication. A failed specialist produces a warning and leaves other valid results available. The graph removes prompt text and raw reply rows before returning. A file receives full AI coverage only when all three roles successfully reviewed all its chunks. Separate chunk counts expose narrower coverage. A partial result can therefore occur even with three successful calls.
+
+The live smoke used the earlier positional response format. It failed validation. Milestone 02B verified named fields with one live request per role on the same synthetic fixture. Safe reason codes distinguish unknown IDs, quote mismatches, unsupported references and schema failures.
+
+### Day 4 Milestone 03 persistent reviews
+
+Migration 0005 pins a review to a job and snapshot and constrains each finding to the same snapshot as its review and source. The workspace lock serializes admission and protects last_review_at across repository deletion. Reviews share the worker lease, heartbeat and concurrency limit with existing AI jobs. A scoped test team can run up to three specialist calls under the existing budgets. The normal server has no team configured. The worker commits each role reservation before generation. After interruption with a reservation, recovery publishes static results with an explicit warning and unknown outcomes to avoid replaying calls.
+
+The final transaction rechecks the lease, owner, commit, chunk hashes, line ranges, excerpts, symbols and quotes. It stores findings and finishes the job atomically. Matching requires a shared source and category, a unique quoted occurrence at the tool line and a matching concern for B307, F401 or F821. Ambiguous matches stay separate. Review-scoped UUIDs use the tool identity when matched. Priority uses severity, then confidence, location and identity. All original assessments survive in provenance. Merged tool-supported findings display the tool title, explanation, impact and recommendation. The ranking severity and confidence remain paired from the highest-priority observation. Tool support applies to the diagnostic and establishes no exploitability. Counts come directly from the consolidated records. Deletion fences active work and removes findings before reviews and sources.
+
+### Specialist roles
 
 Multiple agents do not require multiple models. The same LLM can serve several agents, each with different responsibilities, prompts, tools and context.
 

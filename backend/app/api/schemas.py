@@ -153,3 +153,60 @@ class JobInfo(BaseModel):
     progress: Progress | None
     result: JobResult | None
     error: ErrorInfo | None
+
+
+class ReviewReceipt(BaseModel):
+    review_id: UUID
+    job_id: UUID
+
+
+class ReviewInfo(BaseModel):
+    id: UUID
+    job_id: UUID
+    repository_id: UUID
+    snapshot_id: UUID
+    commit_sha: str
+    status: str
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    findings_count: int
+    coverage: dict
+    summary: dict
+    execution: dict
+    warnings: list[str]
+
+
+class ReviewPage(BaseModel):
+    items: list[ReviewInfo]
+    next_cursor: UUID | None
+
+
+class FindingInfo(BaseModel):
+    id: UUID
+    review_id: UUID
+    snapshot_id: UUID
+    commit_sha: str
+    source_file_id: UUID
+    created_at: datetime
+    priority: int
+    category: str
+    agent: str | None
+    title: str
+    explanation: str
+    impact: str | None
+    recommendation: str
+    severity: str
+    confidence: str
+    verification_status: str
+    file_path: str
+    start_line: int
+    end_line: int
+    evidence: str
+    static_rule_ids: list[str]
+    provenance: list[dict]
+
+
+class FindingPage(BaseModel):
+    items: list[FindingInfo]
+    next_cursor: UUID | None

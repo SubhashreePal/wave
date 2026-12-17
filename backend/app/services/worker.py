@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 class Worker:
     def __init__(self, transaction, storage, settings, *, scope=None, github=None, fetch=retrieve, index_sources=True,
-                 chat_scope=None, chat_provider=None):
+                 chat_scope=None, chat_provider=None, review_team=None):
         self.transaction = transaction
         self.storage = storage
         self.settings = settings
@@ -26,6 +26,7 @@ class Worker:
         # One retry budget at job level. Never multiply it by transport retries.
         self.github = self.github.model_copy(update={"max_transient_retries": 0})
         self.fetch = fetch
+        self.review_team = review_team
         self.chat_scope = chat_scope
         self.chat_provider = chat_provider
         self.index_sources = index_sources
@@ -108,6 +109,10 @@ class Worker:
             if ticket.kind == "ingest":
                 data = await self.leased(ticket, self.download(ticket))
                 await self.call(ops.persist, ticket, data, index_sources=self.index_sources)
+            elif ticket.kind == "review":
+                from . import review_jobs
+                async with asyncio.timeout(240):
+                    await self.leased(ticket, review_jobs.run(self, ticket))
             elif ticket.kind == "chat":
                 from . import chat
                 async with asyncio.timeout(90):
@@ -131,6 +136,10 @@ class Worker:
             if ticket.kind == "chat":
                 code = {"rate_limited": "RATE_LIMITED", "daily_budget_exhausted": "QUOTA_EXHAUSTED"}.get(
                     str(exc), "PROVIDER_UNAVAILABLE")
+        except LookupError:
+            code = "INVALID_EVIDENCE" if ticket.kind == "review" else (
+                "INTERNAL_ERROR" if ticket.kind == "ingest" else "STORAGE_UNAVAILABLE")
+            delay = None
         except (ValueError, ApiError) as exc:
             code, delay = ("INVALID_INPUT" if ticket.kind == "index" else "INTERNAL_ERROR"), None
             if ticket.kind == "chat" and isinstance(exc, ApiError) and exc.code == "LIVE_ACCESS_REQUIRED":
@@ -139,7 +148,10 @@ class Worker:
             storage = isinstance(exc, SQLAlchemyError) or ticket.kind != "ingest"
             code, delay = ("STORAGE_UNAVAILABLE" if storage else "INTERNAL_ERROR"), None
         try:
-            if ticket.kind == "chat":
+            if ticket.kind == "review":
+                from . import review_jobs
+                await self.call(review_jobs.fail, ticket, self.retries, code)
+            elif ticket.kind == "chat":
                 from . import chat
                 await self.call(chat.fail, ticket, code)
             elif ticket.kind == "index":

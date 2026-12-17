@@ -9,8 +9,10 @@ from sqlalchemy.orm import Session
 
 from ..core.errors import ApiError
 from ..database.models import Repository, Snapshot, SourceFile, Workspace
-from ..services import admission, jobs, sessions
+from ..services import admission, jobs, reports, sessions
+from ..services.review_types import ReviewRequest, Role, Severity
 from .schemas import (
+    ReviewReceipt, ReviewInfo, ReviewPage, FindingPage,
     ChatRequest, ChatReceipt, MessagePage,
     Accepted, RepositoryPage, SnapshotPage, Submission,
     ErrorInfo, ErrorResponse, JobInfo, JobResult, Progress, RepositoryInfo, Revoked,
@@ -187,3 +189,26 @@ def job_status(id: UUID, workspace: Current, db: DB) -> JobInfo:
                    progress=Progress.model_validate(progress) if progress else None,
                    result=JobResult.model_validate(result) if job.status in ("succeeded", "partial") and result else None,
                    error=ErrorInfo.model_validate(job.error_json) if job.error_json else None)
+
+
+@router.post("/reviews", status_code=202)
+def request_review(body: ReviewRequest, workspace: Current, db: DB, key: Key = None) -> ReviewReceipt:
+    """Queue one ready snapshot. Normal operation runs only local analyzers."""
+    return reports.submit(db, workspace, body.snapshot_id, key)
+
+
+@router.get("/reviews")
+def reviews(workspace: Current, db: DB, repository_id: UUID | None = None, snapshot_id: UUID | None = None,
+            cursor: UUID | None = None, limit: Limit = 20) -> ReviewPage:
+    return reports.list_reviews(db, workspace.id, repository_id, snapshot_id, cursor, limit)
+
+
+@router.get("/reviews/{id}")
+def review_report(id: UUID, workspace: Current, db: DB) -> ReviewInfo:
+    return reports.detail(db, workspace.id, id)
+
+
+@router.get("/reviews/{id}/findings")
+def findings(id: UUID, workspace: Current, db: DB, severity: Severity | None = None, category: Role | None = None,
+             cursor: UUID | None = None, limit: Limit = 20) -> FindingPage:
+    return reports.findings(db, workspace.id, id, severity, category, cursor, limit)
