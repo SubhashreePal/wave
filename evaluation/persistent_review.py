@@ -52,7 +52,7 @@ class FixtureProvider:
         return Result(schema(**{next(iter(schema.model_fields)): [row]}), None, 1)
 
 
-async def verify(local):
+async def verify(local, *, patch_check=None, artifact_check=None):
     settings = Settings(worker_concurrency=1, worker_lease_seconds=120)
     check(not settings.production, "Development only")
     storage.check_postgres()
@@ -62,6 +62,7 @@ async def verify(local):
     origin = f"http://127.0.0.1:{settings.backend_port}"
     options = dict(transport=httpx.ASGITransport(app=app), base_url=origin, headers={"Origin": origin})
     ids = []
+    threads = []
     scope = None
     worker = Worker(app.state.transaction, local, settings, scope=ids, fetch=fixture_fetch(commit, tree, files),
                     github=GitHubSettings(_env_file=None, github_token=None, max_transient_retries=0))
@@ -110,6 +111,10 @@ async def verify(local):
             for link in (path, path+"/findings", BASE+"/jobs/"+row["job_id"]):
                 check((await foreign.get(link)).status_code == 404, "Foreign read")
             print("PASS three mocked calls, scoped reads, listing, filtering, idempotency")
+            if artifact_check:
+                await artifact_check(app, worker, step, scope, owner, foreign, items[0])
+            if patch_check:
+                await patch_check(app, worker, step, scope, owner, foreign, items[0], threads)
         finally:
             for client in (owner, foreign)[:len(ids)]:
                 response = await client.delete(BASE+"/sessions/me")
@@ -118,7 +123,16 @@ async def verify(local):
             sid = scope.snapshot_id if scope else None
             with worker.transaction() as db:
                 check(empty(db, ids, sid), "Workspace cleanup")
-                for model in (Review, ReviewFinding):
+                if patch_check:
+                    from sqlalchemy import text
+                    from backend.app.database.models import Patch
+                    check(not db.scalar(select(Patch.id).where(Patch.snapshot_id == sid)), "Patch cleanup")
+                    for thread in threads:
+                        for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes"):
+                            check(not db.scalar(text(f"SELECT 1 FROM {table} WHERE thread_id=:t LIMIT 1"),
+                                                {"t": thread}), "Checkpoint cleanup")
+                from backend.app.database.models import GeneratedTest, Roadmap
+                for model in (Review, ReviewFinding, GeneratedTest, Roadmap):
                     check(not db.scalar(select(model.id).where(model.snapshot_id == sid)), "Review cleanup")
             check(not scope or not local.vectors.count_chunks(scope), "Vector cleanup")
             print("PASS temporary SQL and vector cleanup")

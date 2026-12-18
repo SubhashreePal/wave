@@ -175,6 +175,7 @@ class ReviewFinding(Record, Base):
                              name="fk_finding_review", ondelete="CASCADE"),
         ForeignKeyConstraint(["snapshot_id", "source_file_id"], ["source_files.snapshot_id", "source_files.id"],
                              name="fk_finding_source"),
+        UniqueConstraint("id", "snapshot_id", name="uq_finding_snapshot"),
         UniqueConstraint("review_id", "dedup_key", name="uq_review_dedup"),
         UniqueConstraint("review_id", "priority", name="uq_review_priority"),
         CheckConstraint("start_line >= 1 AND end_line >= start_line", name="finding_lines"),
@@ -225,3 +226,76 @@ def owned_snapshot(workspace_id: UUID, repository_id: UUID, snapshot_id: UUID):
             .where(Workspace.id == workspace_id, Workspace.deleted_at.is_(None),
                    Workspace.expires_at > func.clock_timestamp(), Repository.id == repository_id,
                    Repository.deleted_at.is_(None), Snapshot.id == snapshot_id))
+
+
+class Patch(Record, Base):
+    __tablename__ = "patches"
+    job_id: Mapped[UUID] = mapped_column(unique=True)
+    finding_id: Mapped[UUID] = mapped_column(index=True)
+    snapshot_id: Mapped[UUID] = mapped_column(index=True)
+    commit_sha: Mapped[str]
+    source_hash: Mapped[str]
+    blob_sha: Mapped[str]
+    graph_thread_id: Mapped[str] = mapped_column(unique=True, default=lambda: str(uuid4()))
+    applicability_status: Mapped[str] = mapped_column(default="generating")
+    approval_status: Mapped[str] = mapped_column(default="unavailable")
+    diff: Mapped[str | None]
+    digest: Mapped[str | None]
+    approved_digest: Mapped[str | None]
+    explanation: Mapped[str | None]
+    details: Mapped[dict] = mapped_column(default=dict)
+    validation: Mapped[dict] = mapped_column(default=dict)
+    validated_at: Mapped[datetime | None]
+    decided_at: Mapped[datetime | None]
+    __table_args__ = (
+        ForeignKeyConstraint(["finding_id", "snapshot_id"], ["findings.id", "findings.snapshot_id"],
+                             name="fk_patch_finding"),
+        ForeignKeyConstraint(["job_id", "snapshot_id"], ["jobs.id", "jobs.snapshot_id"], name="fk_patch_job"),
+        CheckConstraint("approval_status IN ('unavailable','pending','approved','rejected')", name="patch_decision"),
+        CheckConstraint("approval_status != 'approved' OR (approved_digest IS NOT NULL AND "
+                        "digest IS NOT NULL AND approved_digest = digest AND decided_at IS NOT NULL "
+                        "AND applicability_status = 'valid')", name="approved_digest_match"),
+    )
+
+
+class Artifact(Record):
+    job_id: Mapped[UUID] = mapped_column(unique=True)
+    snapshot_id: Mapped[UUID] = mapped_column(index=True)
+    commit_sha: Mapped[str]
+    status: Mapped[str] = mapped_column(default="queued")
+    warnings_json: Mapped[dict] = mapped_column(default=dict)
+    tokens: Mapped[int | None]
+
+
+class GeneratedTest(Artifact, Base):
+    __tablename__ = "generated_tests"
+    source_file_id: Mapped[UUID]
+    source_hash: Mapped[str]
+    blob_sha: Mapped[str]
+    file_path: Mapped[str]
+    symbol: Mapped[str]
+    start_line: Mapped[int]
+    end_line: Mapped[int]
+    code: Mapped[str | None]
+    syntax_status: Mapped[str] = mapped_column(default="unchecked")
+    execution_status: Mapped[str] = mapped_column(default="not_run")
+    assumptions_json: Mapped[dict] = mapped_column(default=dict)
+    validation_json: Mapped[dict] = mapped_column(default=dict)
+    __table_args__ = (
+        ForeignKeyConstraint(["job_id", "snapshot_id"], ["jobs.id", "jobs.snapshot_id"], name="fk_test_job"),
+        ForeignKeyConstraint(["snapshot_id", "source_file_id"], ["source_files.snapshot_id", "source_files.id"],
+                             name="fk_test_source"),
+        CheckConstraint("execution_status = 'not_run'", name="no_test_execution"),
+    )
+
+
+class Roadmap(Artifact, Base):
+    __tablename__ = "roadmaps"
+    review_id: Mapped[UUID] = mapped_column(index=True)
+    partial_review: Mapped[bool]
+    topics_json: Mapped[dict] = mapped_column(default=dict)
+    __table_args__ = (
+        ForeignKeyConstraint(["job_id", "snapshot_id"], ["jobs.id", "jobs.snapshot_id"], name="fk_roadmap_job"),
+        ForeignKeyConstraint(["review_id", "snapshot_id"], ["reviews.id", "reviews.snapshot_id"],
+                             name="fk_roadmap_review"),
+    )

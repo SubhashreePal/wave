@@ -16,7 +16,7 @@ from . import jobs, sessions
 from .github import GitHubError
 from .retrieval import Retrieval
 
-TYPES = ("ingest", "index", "chat", "review", "repo_cleanup", "cleanup")
+TYPES = ("ingest", "index", "chat", "review", "fix", "tests", "roadmap", "repo_cleanup", "cleanup")
 MESSAGES = {
     "REPOSITORY_INACCESSIBLE": "Public repository unavailable.",
     "UNSUPPORTED_LANGUAGE": "No usable Python source.",
@@ -28,6 +28,7 @@ MESSAGES = {
     "LIVE_ACCESS_REQUIRED": "Live AI disabled.",
     "STORAGE_UNAVAILABLE": "Storage unavailable.",
     "INTERNAL_ERROR": "Repository processing failed.",
+    "VALIDATION_ERROR": "Artifact validation failed.",
     "REVIEW_FAILED": "Repository review failed.",
     "INDEX_FAILED": "Local semantic indexing failed.",
 }
@@ -81,9 +82,9 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
              & (Workspace.last_seen_at > current - sessions.IDLE))))
     if running >= settings.max_global_ai_jobs:
         active_ai = db.scalar(select(func.count()).select_from(Job).where(
-            Job.type.in_(("chat", "review")), Job.status == "running", Job.lease_until > current))
+            Job.type.in_(("chat", "review", "fix", "tests", "roadmap")), Job.status == "running", Job.lease_until > current))
         if active_ai >= settings.max_global_ai_jobs:
-            query = query.where(Job.type.not_in(("chat", "review")))
+            query = query.where(Job.type.not_in(("chat", "review", "fix", "tests", "roadmap")))
     if settings.production:
         query = query.where(Job.type.not_in(("ingest", "index")))
     if scope is not None:
@@ -115,6 +116,15 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
         url = f"https://github.com/{repo.owner}/{repo.name}"
         if snapshot.commit_sha:
             pinned = snapshot.branch, snapshot.commit_sha, snapshot.tree_sha
+    if job.type in ("tests", "roadmap") and job.attempts:
+        from . import artifacts
+        artifacts.fail(db, job, "PROVIDER_UNAVAILABLE")
+        return None
+    if job.type == "fix" and job.attempts:
+        # The previous worker may already have incurred provider usage.
+        from . import patches
+        patches.failed(db, job, "PROVIDER_UNAVAILABLE")
+        return None
     if job.type == "review":
         from . import review_jobs
         if not review_jobs.claim(db, job, current, retries):
@@ -133,6 +143,8 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
     job.lease_until = current + timedelta(seconds=settings.worker_lease_seconds)
     job.status = "running"
     job.stage = "fetching_metadata" if url else "cleaning"
+    if job.type in ("fix", "tests", "roadmap"):
+        job.stage = "generating"
     if job.type == "review":
         job.stage = "validating_snapshot"
     if job.type == "chat":
@@ -279,6 +291,13 @@ def purge(db, ticket, storage):
     db.execute(update(Repository).where(Repository.id.in_(repos)).values(active_snapshot_id=None))
     db.execute(delete(IdempotencyKey).where(IdempotencyKey.workspace_id == workspace,
                                              IdempotencyKey.repository_id.in_(repos)))
+    from ..database.models import GeneratedTest, Patch, Roadmap
+    for model in (GeneratedTest, Roadmap):
+        db.execute(delete(model).where(model.snapshot_id.in_(snapshots)))
+    for thread in db.scalars(select(Patch.graph_thread_id).where(Patch.snapshot_id.in_(snapshots))):
+        from .approval import saver
+        saver(db).delete_thread(thread)
+    db.execute(delete(Patch).where(Patch.snapshot_id.in_(snapshots)))
     db.execute(delete(ReviewFinding).where(ReviewFinding.snapshot_id.in_(snapshots)))
     db.execute(delete(Review).where(Review.snapshot_id.in_(snapshots)))
     conversations = select(Conversation.id).where(Conversation.snapshot_id.in_(snapshots))

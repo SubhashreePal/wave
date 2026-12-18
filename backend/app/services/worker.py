@@ -16,7 +16,8 @@ log = logging.getLogger(__name__)
 
 class Worker:
     def __init__(self, transaction, storage, settings, *, scope=None, github=None, fetch=retrieve, index_sources=True,
-                 chat_scope=None, chat_provider=None, review_team=None):
+                 chat_scope=None, chat_provider=None, review_team=None, fix_scope=None, fix_provider=None,
+                 artifact_scope=None, artifact_provider=None):
         self.transaction = transaction
         self.storage = storage
         self.settings = settings
@@ -27,6 +28,8 @@ class Worker:
         self.github = self.github.model_copy(update={"max_transient_retries": 0})
         self.fetch = fetch
         self.review_team = review_team
+        self.artifact_scope, self.artifact_provider = artifact_scope, artifact_provider
+        self.fix_scope, self.fix_provider = fix_scope, fix_provider
         self.chat_scope = chat_scope
         self.chat_provider = chat_provider
         self.index_sources = index_sources
@@ -105,10 +108,19 @@ class Worker:
             await asyncio.gather(heartbeat, work, return_exceptions=True)
 
     async def process(self, ticket):
+        artifact_reason = None
         try:
             if ticket.kind == "ingest":
                 data = await self.leased(ticket, self.download(ticket))
                 await self.call(ops.persist, ticket, data, index_sources=self.index_sources)
+            elif ticket.kind in ("tests", "roadmap"):
+                from . import artifacts
+                async with asyncio.timeout(120):
+                    await self.leased(ticket, artifacts.run(self, ticket))
+            elif ticket.kind == "fix":
+                from . import patches
+                async with asyncio.timeout(180):
+                    await self.leased(ticket, patches.run(self, ticket))
             elif ticket.kind == "review":
                 from . import review_jobs
                 async with asyncio.timeout(240):
@@ -133,7 +145,10 @@ class Worker:
             code, delay = exc.code, exc.retry_after
         except ProviderError as exc:
             code, delay = "EMBEDDING_FAILED", None
-            if ticket.kind == "chat":
+            if ticket.kind == "tests" and str(exc) == "invalid_structured_response":
+                artifact_reason = "invalid_structured_response"
+                code = "VALIDATION_ERROR"
+            elif ticket.kind in ("chat", "fix", "tests", "roadmap"):
                 code = {"rate_limited": "RATE_LIMITED", "daily_budget_exhausted": "QUOTA_EXHAUSTED"}.get(
                     str(exc), "PROVIDER_UNAVAILABLE")
         except LookupError:
@@ -142,13 +157,21 @@ class Worker:
             delay = None
         except (ValueError, ApiError) as exc:
             code, delay = ("INVALID_INPUT" if ticket.kind == "index" else "INTERNAL_ERROR"), None
-            if ticket.kind == "chat" and isinstance(exc, ApiError) and exc.code == "LIVE_ACCESS_REQUIRED":
+            if ticket.kind in ("tests", "roadmap"):
+                code = "VALIDATION_ERROR"
+            if ticket.kind in ("chat", "fix", "tests", "roadmap") and isinstance(exc, ApiError) and exc.code == "LIVE_ACCESS_REQUIRED":
                 code = exc.code
         except Exception as exc:
             storage = isinstance(exc, SQLAlchemyError) or ticket.kind != "ingest"
             code, delay = ("STORAGE_UNAVAILABLE" if storage else "INTERNAL_ERROR"), None
         try:
-            if ticket.kind == "review":
+            if ticket.kind in ("tests", "roadmap"):
+                from . import artifacts
+                await self.call(lambda db: artifacts.fail(db, ops.fence(db, ticket), code, artifact_reason))
+            elif ticket.kind == "fix":
+                from . import patches
+                await self.call(lambda db: patches.failed(db, ops.fence(db, ticket), code))
+            elif ticket.kind == "review":
                 from . import review_jobs
                 await self.call(review_jobs.fail, ticket, self.retries, code)
             elif ticket.kind == "chat":

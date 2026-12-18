@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 
 from ..core.errors import ApiError
 from ..database.models import Repository, Snapshot, SourceFile, Workspace
-from ..services import admission, jobs, reports, sessions
+from ..services import admission, artifacts, jobs, reports, sessions
 from ..services.review_types import ReviewRequest, Role, Severity
 from .schemas import (
+    GenerateTests, GeneratedResult, TestsReceipt, LearnRequest, LearnReceipt, RoadmapResult,
+    FixRequest, PatchReceipt, PatchPreview, DecisionBody, DecisionResult,
     ReviewReceipt, ReviewInfo, ReviewPage, FindingPage,
     ChatRequest, ChatReceipt, MessagePage,
     Accepted, RepositoryPage, SnapshotPage, Submission,
@@ -20,7 +22,7 @@ from .schemas import (
 )
 
 router = APIRouter(prefix="/api/v1", responses={
-    status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 409, 422, 429, 500, 503)
+    status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 409, 422, 429, 500, 502, 503)
 })
 
 
@@ -212,3 +214,66 @@ def review_report(id: UUID, workspace: Current, db: DB) -> ReviewInfo:
 def findings(id: UUID, workspace: Current, db: DB, severity: Severity | None = None, category: Role | None = None,
              cursor: UUID | None = None, limit: Limit = 20) -> FindingPage:
     return reports.findings(db, workspace.id, id, severity, category, cursor, limit)
+
+
+@router.post("/fixes", status_code=202)
+def request_fix(body: FixRequest, request: Request, workspace: Current, db: DB, key: Key = None) -> PatchReceipt:
+    from ..services import patches
+    return patches.submit(db, workspace.id, body.finding_id, key, getattr(request.app.state, "fix_scope", None))
+
+
+@router.get("/fixes/{id}")
+def patch_preview(id: UUID, workspace: Current, db: DB) -> PatchPreview:
+    from ..services import patches
+    return patches.preview(db, workspace.id, id)
+
+
+@router.post("/fixes/{id}/approve")
+def approve(id: UUID, body: DecisionBody, workspace: Current, db: DB) -> DecisionResult:
+    from ..services import patches
+    return patches.decide(db, workspace.id, id, body.patch_digest, "approved")
+
+
+@router.post("/fixes/{id}/reject")
+def reject(id: UUID, body: DecisionBody, workspace: Current, db: DB) -> DecisionResult:
+    from ..services import patches
+    return patches.decide(db, workspace.id, id, body.patch_digest, "rejected")
+
+
+@router.get("/fixes/{id}/download", response_class=Response, responses={200: {"content": {"text/x-diff": {}}}})
+def download_patch(id: UUID, request: Request, workspace: Current, db: DB) -> Response:
+    from ..services import patches
+    data = patches.download(db, workspace.id, id, getattr(request.app.state, "freshness_transport", None))
+    return Response(data, media_type="text/x-diff",
+                    headers={"Content-Disposition": f'attachment; filename="wave-{id}.patch"',
+                             "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/tests", status_code=202)
+def generate_tests(body: GenerateTests, request: Request, workspace: Current, db: DB, key: Key = None) -> TestsReceipt:
+    return artifacts.submit(db, workspace.id, "tests", body, getattr(request.app.state, "artifact_scope", None), key)
+
+
+@router.get("/tests/{id}")
+def generated_tests(id: UUID, workspace: Current, db: DB) -> GeneratedResult:
+    return artifacts.get_test(db, workspace.id, id)
+
+
+@router.get("/tests/{id}/download", response_class=Response, responses={200: {"content": {"text/plain": {}}}})
+def download_tests(id: UUID, workspace: Current, db: DB) -> Response:
+    artifact = artifacts.get_test(db, workspace.id, id)
+    if not artifact["code"]:
+        raise ApiError("VALIDATION_ERROR")
+    return Response(artifact["code"], media_type="text/plain",
+                    headers={"Content-Disposition": f'attachment; filename="{artifact["suggested_filename"]}"',
+                             "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/learning/roadmaps", status_code=202)
+def request_roadmap(body: LearnRequest, request: Request, workspace: Current, db: DB, key: Key = None) -> LearnReceipt:
+    return artifacts.submit(db, workspace.id, "roadmap", body, getattr(request.app.state, "artifact_scope", None), key)
+
+
+@router.get("/learning/roadmaps/{id}")
+def roadmap(id: UUID, workspace: Current, db: DB) -> RoadmapResult:
+    return artifacts.get_roadmap(db, workspace.id, id)

@@ -12,7 +12,7 @@ The browser accesses a same-origin server-side proxy. `POST /sessions` issues a 
 
 Paths below are relative to `/api/v1` except health and readiness. All POST job endpoints accept one optional `Idempotency-Key` header scoped to workspace, endpoint and body digest. Identical retries return the existing receipt, a different payload returns 409 and multiple key headers return 422. Responses are JSON unless marked otherwise. Resource GETs include their ID, created_at and snapshot_id where applicable.
 
-Day 4 exposes 20 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. The Day 2 unlock route returns 403 LIVE_ACCESS_REQUIRED for authenticated valid requests. Its 200 response remains a future contract. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
+Day 5 exposes 30 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. The Day 2 unlock route returns 403 LIVE_ACCESS_REQUIRED for authenticated valid requests. Its 200 response remains a future contract. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
 
 | Method | Path | Request | Success response |
 |---|---|---|---|
@@ -35,16 +35,16 @@ Day 4 exposes 20 operations in the development OpenAPI schema. Start with POST /
 | GET | /reviews | repository_id, snapshot_id, cursor, limit (optional) | 200 items, next_cursor |
 | GET | /reviews/{id} | — | 200 review status, coverage, finding counts |
 | GET | /reviews/{id}/findings | cursor, limit, severity, category (optional) | 200 items, next_cursor |
-| POST (planned) | /fixes | finding_id | 202 patch_id, job_id |
-| GET (planned) | /fixes/{id} | — | 200 patch and approval status |
-| POST (planned) | /fixes/{id}/approve | patch_digest | 200 patch_id, status |
-| POST (planned) | /fixes/{id}/reject | patch_digest | 200 patch_id, status |
-| GET (planned) | /fixes/{id}/download | — | 200 text/x-diff attachment (approved only) |
-| POST (planned) | /tests | snapshot_id, file_path, symbol_name | 202 test_id, job_id |
-| GET (planned) | /tests/{id} | — | 200 generated test record |
-| GET (planned) | /tests/{id}/download | — | 200 text/plain attachment (syntax checked only) |
-| POST (planned) | /learning/roadmaps | review_id | 202 roadmap_id, job_id |
-| GET (planned) | /learning/roadmaps/{id} | — | 200 roadmap and supporting findings |
+| POST | /fixes | finding_id | 202 patch_id, job_id |
+| GET | /fixes/{id} | — | 200 patch and approval status |
+| POST | /fixes/{id}/approve | patch_digest | 200 patch_id, status |
+| POST | /fixes/{id}/reject | patch_digest | 200 patch_id, status |
+| GET | /fixes/{id}/download | — | 200 text/x-diff attachment (approved only) |
+| POST | /tests | snapshot_id, file_path, symbol_name | 202 test_id, job_id |
+| GET | /tests/{id} | — | 200 generated test record |
+| GET | /tests/{id}/download | — | 200 text/plain attachment (syntax checked only) |
+| POST | /learning/roadmaps | review_id | 202 roadmap_id, job_id |
+| GET | /learning/roadmaps/{id} | — | 200 roadmap and supporting findings |
 | GET | /health | — | 200 liveness; no secrets |
 | GET | /ready | — | 200 or 503 readiness; no secrets |
 
@@ -110,6 +110,10 @@ Severity: high, medium, low, info. Verification: tool_supported, evidence_suppor
 {"finding_id":"finding_001"}
 ```
 
+Fix generation requires an explicitly configured server-side scope. Normal sessions receive 403 LIVE_ACCESS_REQUIRED for eligible submissions. An optional Idempotency-Key preserves the receipt for 24 hours. Poll the job, then preview the patch. applicability_status progresses from generating through validating to valid or invalid. approval_status stays unavailable until a valid proposal reaches pending. Preview details include the file, remediation, expected change, risk, assumptions and evidence IDs. Invalid proposals cannot be downloaded.
+
+Send the 64-character lowercase SHA-256 in patch_digest to either decision route. A stale active snapshot, changed proposal, conflicting decision or missing approval blocks download. An upstream lookup failure returns 502 and an upstream mismatch returns 409. The download body is the exact approved UTF-8 diff.
+
 Patch result contains id, finding_id, snapshot_id, commit_sha, diff, explanation, patch_digest (SHA-256 of exact diff), applicability_status, approval_status, warnings. Only valid pending patches are approvable. Approval request includes exact patch_digest. Before export recheck ownership, digest, applicability and active/current snapshot; check upstream SHA (fail closed if unable to establish currentness). Repeated same decision is idempotent; contradictory decisions return 409. Never write to GitHub. Apply-check is against scratch source, never execute source.
 
 ### Tests
@@ -118,6 +122,8 @@ Patch result contains id, finding_id, snapshot_id, commit_sha, diff, explanation
 {"snapshot_id":"snap_001","file_path":"utils/metrics.py","symbol_name":"average"}
 ```
 
+Select a top-level function or a qualified method such as Parser.read. The server derives the import from the snapshot path, including standard src layouts. Requests that need generation require a server-scoped provider. Both artifact POST routes accept Idempotency-Key and return a job receipt. Poll GET /jobs/{id}. Generated test status is queued, generating, generated, abstained or failed. Only a generated record with valid syntax and revalidated source can be downloaded. The attachment uses a server-generated test_wave_<uuid>.py name and text/plain. Missing or foreign records return 404. An unavailable artifact returns 422 on download.
+
 Result includes test_id, snapshot_id, file_path, symbol_name, suggested_filename, code, syntax_status, execution_status (`not_run` in public MVP), assumptions, warnings. AST parse generated test text; syntax validity does not imply test correctness. No execution of untrusted source or generated tests on the hosted app.
 
 ### Learning
@@ -125,6 +131,8 @@ Result includes test_id, snapshot_id, file_path, symbol_name, suggested_filename
 ```json
 {"review_id":"review_001"}
 ```
+
+Roadmaps use the same job lifecycle, with empty for reviews lacking supported findings. This state requires no AI call. Topics are ordered by descending priority, descending frequency and then category. The supported observation supplies the severity when the consolidated review contains an unverified competing assessment. The server owns all IDs, scores, counts, recurring concerns and documentation URLs. Read the warnings alongside partial_review.
 
 Roadmap includes id, snapshot_id, review_id, partial_review flag and ordered topics. Each topic contains category, count, priority, supporting_finding_ids, concept, explanation, exercise, learning_objective and resource_url (curated trusted docs or omitted). Score categories deterministically: high=3, medium=2, low/info=1, sum over unique eligible findings. LLM explains calculated priorities; does not invent counts or personal proficiency. If no eligible findings, return empty topics and explanatory message.
 
@@ -152,7 +160,7 @@ Async failures use the same error object within job responses. Retry only transi
 
 ## 5. PostgreSQL logical schema
 
-Migration 0005 contains twelve application tables named workspaces, repositories, snapshots, source_files, code_chunks, conversations, messages, jobs, idempotency_keys, ingestion_usage, reviews and findings. Other tables below describe future work. Cleanup currently uses jobs.
+Migration 0007 contains fifteen application tables named workspaces, repositories, snapshots, source_files, code_chunks, conversations, messages, jobs, idempotency_keys, ingestion_usage, reviews, findings, patches, generated_tests and roadmaps. Other tables below describe future work. Cleanup currently uses jobs.
 
 UUID primary keys, UTC timestamptz, foreign keys and indexes on all ownership/lookup fields. Use migrations (Alembic). For snapshot-bound children enforce composite foreign keys or equivalent transactional integrity so workspace, repository and snapshot cannot disagree. JSONB for structured findings/metadata, not credentials. All child access via owning workspace joins.
 
@@ -194,7 +202,7 @@ Future freshness checks will mark ready snapshots outdated when the upstream SHA
 
 Job: queued → running → succeeded / partial / failed; retryable errors requeue with delay. Expired running leases recovered with bounded attempts. Use PostgreSQL transaction with `FOR UPDATE SKIP LOCKED`, lease renewal and fenced completion. Enforce one active job per workspace (transactional admission) and two global AI jobs. Start worker with FastAPI lifespan; no separate paid worker for V1. Hosted sleep means no guaranteed continuous processing. Reconcile on startup; expose interrupted/queued state. Idempotent writes prevent duplicated chunks/findings on retries; provider calls may still incur repeat usage. Reserve usage before provider calls atomically, reconcile actual consumption afterwards, enforce configured daily global request/token limits.
 
-Patch: generating → invalid OR pending → approved / rejected. Export is separately gated; stale patches not exportable as current changes. Persist checkpoint and approval state; resume with thread ID only after authorization. Make resume idempotent and reconcile after a crash between checkpoint and SQL state updates. No external side effect in an interrupt node before approval.
+Patch: generating → validating → invalid OR pending → approved / rejected. Export is separately gated; stale patches not exportable as current changes. Persist checkpoint and approval state; resume with thread ID only after authorization. Make resume idempotent and reconcile after a crash between checkpoint and SQL state updates. No external side effect in an interrupt node before approval.
 
 Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one active job per workspace, two global AI jobs, five chat submissions/minute/workspace, one review/hour/workspace, two transient retries. Max provider context/output tokens and daily global limits must be configured after smoke tests; fail closed until configured. Rate limit session creation and access-code attempts by IP and globally. Day 2 uses a database uniqueness constraint for one active job per workspace. Chat uses local admission limits and a controlled CLI budget. Public AI access remains disabled. Keep finite timeouts and bounded deadlines.
 
@@ -215,4 +223,4 @@ Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one ac
 
 ## 9. Open items
 
-See the [Day 2 record](progress/DAY_02.md) for verified providers, schema and HTTP results. Chat is restricted to controlled verification. Review, fix, test-generation and learning routes are planned. Hosting, account-wide quotas and production latency remain unverified. See [evaluation](EVALUATION.md) for benchmark criteria.
+See the [Day 2 record](progress/DAY_02.md) for verified providers, schema and HTTP results. Chat is restricted to controlled verification. Reviews and patch decisions are implemented. Fix generation requires an explicitly scoped provider. Test and roadmap routes are implemented under the same provider guard. Hosting, account-wide quotas and production latency remain unverified. See [evaluation](EVALUATION.md) for benchmark criteria.

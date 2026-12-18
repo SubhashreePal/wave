@@ -5,6 +5,9 @@ from fastapi.responses import JSONResponse
 from ..api.schemas import ErrorInfo, ErrorResponse
 
 ERRORS = {
+    "APPROVAL_CONFLICT": (409, "Patch decision or digest conflict."),
+    "SNAPSHOT_STALE": (409, "Patch source is no longer current."),
+    "UPSTREAM_INVALID_RESPONSE": (502, "Unable to verify upstream freshness."),
     "INVALID_GITHUB_URL": (400, "Expected a public GitHub repository root URL."),
     "IDEMPOTENCY_CONFLICT": (409, "This key was already used for a different request."),
     "QUOTA_EXHAUSTED": (429, "Hourly usage limit reached."),

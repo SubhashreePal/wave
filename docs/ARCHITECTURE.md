@@ -1,6 +1,6 @@
 # WAVE — Architecture
 
-**Status:** Day 4 Milestone 03. Health, readiness, provider adapters, storage, anonymous sessions, scoped reads, leased job execution, durable GitHub source ingestion and cleanup are implemented. See README for measured results. Technology and provider choices marked *proposed* are not confirmed.
+**Status:** Day 5 Milestone 03. Health, readiness, provider adapters, storage, anonymous sessions, scoped reads, leased job execution, durable GitHub source ingestion and cleanup are implemented. See README for measured results. Technology and provider choices marked *proposed* are not confirmed.
 
 ---
 
@@ -293,7 +293,21 @@ Example finding shape:
 
 ---
 
+## Day 5 Milestone 01 internal fix generation
+
+The caller supplies authenticated workspace identity, a finding UUID and an explicitly scoped provider. The service resolves a completed or partial review on the active ready snapshot, rehydrates evidence and reconstructs the consolidated record. Only tool_supported and evidence_supported claims qualify. The pinned synthetic smoke uses an independently annotated empty-mean finding and a real B307 observation. It never promotes an unverified specialist response.
+
+Milestone 02B sends the supported concern, exact cited text (excluding its final LF) and at most one preceding line as read-only context. Groq returns a strict single replacement with the local E1 identifier, original and replacement text, explanation, expected change, remediation, assumptions, risks and an explicit abstention flag. Abstention requires empty code fields and a reason.
+
+The server derives all identities, paths and locations. Original text must match exactly once within the authorized range, including checks for overlapping matches. Python difflib constructs a unified diff. In-memory application must reproduce the intended edit byte for byte and satisfy the existing evidence boundary. Only the validated diff enters the approval workflow. One request uses the existing budget and zero retries. Context overflow fails before sending. Revalidation after generation detects deletion or snapshot changes.
+
+The validator accepts one existing screened Python file with unchanged UTF-8 bytes, LF and final newline. It requires exact a/ and b/ headers, positive hunk spans, matching offsets, counts and context. Changes stay within cited lines. Limits are 8 KiB, four hunks and 40 changed lines. No filesystem patch operations occur. AST parsing and isolated before/after Ruff and Bandit checks run on candidate text. Incomplete analysis, newly introduced diagnostics or failure to reduce a targeted static rule prevent a proposal. Rule and message counts cannot establish behavior or safety. The generation service returns a transient result to the leased worker.
+
 ## 8. Human-in-the-loop (fix approval)
+
+Migration 0006 links each patch to its job and finding within the same snapshot. PostgresSaver runs its own setup migrations. The worker never retries a potentially charged generation. A valid result starts a LangGraph interrupt with a fingerprint covering the proposal identity, diff digest, original hashes, explanatory details and validation. The session locks the workspace and patch before resuming. Both SQL and checkpoint writes use the same Psycopg transaction. An interruption before commit rolls back both, while a repeated committed decision checks the saved result. Missing or inconsistent checkpoints block export. SQLite tests use an engine-local in-memory saver.
+
+Downloads rehydrate the original screened file, repeat the exact in-memory hunk check and require public upstream identity, default branch and commit to match. Cleanup deletes each thread via the saver before removing patches, findings and source. Normal operation has no fix provider. No code is applied to a repository.
 
 Flow: issue identified → relevant source retrieved → proposed patch validated → **human approval checkpoint** → approve or reject.
 
@@ -303,6 +317,12 @@ Flow: issue identified → relevant source retrieved → proposed patch validate
 - WAVE never modifies the main branch.
 
 ---
+
+## Day 5 generated tests and roadmaps
+
+Migration 0007 ties generated tests to source files and roadmaps to reviews within the job snapshot. Both use authenticated workspace ownership, scoped provider injection, the global AI concurrency cap, a single attempt and fenced publication. The worker rechecks inputs before saving. Cleanup removes artifacts before their source files and reviews.
+
+The AST inventory resolves unambiguous synchronous functions and simple methods. Groq's strict case schema requires kind, args_json, result_json and raises. Arguments are JSON array text. Normal and boundary cases require JSON result text and an empty raises string. Exception cases require an empty result string and an approved bare exception name. The server normalizes these fields to the existing stored case format. It rejects duplicate JSON keys, direct target shadowing and ambiguous combinations. Schema and literal failures use fixed diagnostic codes. WAVE renders imports and assertions, parses the output and rechecks the canonical text on read. The model cannot supply executable test scaffolding. Import resolution and behavioral assumptions still require human review. No generated module or target is imported or run.
 
 ## 9. Learning intelligence
 

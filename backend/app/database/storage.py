@@ -42,11 +42,11 @@ class Storage:
         with transaction(self.engine) as session:
             if session.scalar(text("SELECT 1")) != 1 or session.scalar(
                 text("SELECT version_num FROM alembic_version")
-            ) != "0005":
+            ) != "0007":
                 raise RuntimeError("Schema unavailable")
             session.execute(text("SELECT w.id, r.id, s.tree_sha, f.blob_sha, j.id, k.key, u.count, c.start_offset "
                                  "FROM workspaces w, repositories r, snapshots s, source_files f, "
-                                 "jobs j, idempotency_keys k, ingestion_usage u, code_chunks c, conversations, messages, reviews, findings LIMIT 0"))
+                                 "jobs j, idempotency_keys k, ingestion_usage u, code_chunks c, conversations, messages, reviews, findings, patches, checkpoints, generated_tests, roadmaps LIMIT 0"))
 
     def readiness(self):
         checks = {}

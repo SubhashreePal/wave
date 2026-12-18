@@ -4,13 +4,13 @@
 
 WAVE helps students, junior developers and open-source contributors explore public Python repositories. The long-term goal is to connect evidence from real code to review, guided fixes, tests and learning.
 
-> **Day 4 of 7 — Persistent review.** The authenticated review API queues a LangGraph workflow that combines Ruff and Bandit with optional bug, security and quality reviewers. The named response format passed a controlled synthetic review. Live AI remains disabled on the normal server.
+> **Day 5 of 7 — Fixes, tests and learning.** Live fixes and learning passed synthetic checks. Live Pytest verification remains pending. The authenticated review API queues a LangGraph workflow that combines Ruff and Bandit with optional bug, security and quality reviewers. The named response format passed a controlled synthetic review. Live AI remains disabled on the normal server.
 
 Project duration: 14–20 December 2026 · Product owner: Subhashree Pal
 
 ## What WAVE is
 
-**Available today** — A local FastAPI backend with 20 documented operations. The worker stores screened source at a specific Git commit. The API exposes file paths, coverage and job state. The worker uses local FastEmbed. The chat API requires a scoped provider available only inside the opt-in smoke process.
+**Available today** — A local FastAPI backend with 30 documented operations. The worker stores screened source at a specific Git commit. The API exposes file paths, coverage and job state. The worker uses local FastEmbed. The chat API requires a scoped provider available only inside the opt-in smoke process.
 
 The MVP roadmap has six modules. The first module has ingestion, source analysis, chunking and dense search in place.
 
@@ -48,7 +48,7 @@ The MVP roadmap has six modules. The first module has ingestion, source analysis
 | Layer | Day 2 implementation |
 |---|---|
 | HTTP | Python, FastAPI, Uvicorn and Pydantic. Anonymous HttpOnly session cookie and restricted origins |
-| Storage | Neon PostgreSQL via SQLAlchemy and Psycopg. Alembic revision 0005, twelve application tables |
+| Storage | Neon PostgreSQL via SQLAlchemy and Psycopg. Alembic revision 0007, fifteen application tables plus four LangGraph tables |
 | Worker | In-process polling, PostgreSQL leases and stale-write protection |
 | GitHub | HTTPX read-only REST requests, commit and blob verification, screened text |
 | Embeddings | FastEmbed on CPU, BAAI/bge-small-en-v1.5, 384 dimensions |
@@ -59,7 +59,7 @@ A submission transaction creates the repository, snapshot and job. The API retur
 
 ## Current limitations
 
-- No public search endpoint, unrestricted chat, generated fixes or tests, learning reports or frontend. The upstream freshness route is deferred.
+- No public search endpoint, unrestricted chat, unrestricted fix, test or roadmap generation or frontend. The upstream freshness route is deferred.
 - Application AI remains disabled. Hosting, account-wide quotas and combined server plus model memory remain unverified. No deployment is active.
 - Run one server process. The worker needs a running backend. Qdrant Local requires persistent storage. Qdrant Cloud remains a possible future deployment choice.
 - Only submit public repositories. Screening can miss secrets. Eligible text is stored in Neon. WAVE does not execute repository code or send it to an AI service during ingestion.
@@ -145,7 +145,25 @@ Use the following commands individually. Run storage and HTTP checks with the no
 | `.\.venv\Scripts\python.exe -m backend.app.http_smoke --live` | Real loopback HTTP and two successive Uvicorn processes |
 | `.\.venv\Scripts\python.exe -m backend.app.provider_smoke --live --provider groq` | Separately authorized synthetic Groq check using account quota |
 
-[Day 4 evaluation and QA](docs/progress/DAY_04.md) records 253 passing tests, preliminary fixture results and limitations. The [Day 5 handoff](docs/progress/DAY_05_HANDOFF.md) covers planned work only.
+See [Day 4 evaluation](docs/progress/DAY_04.md), [Day 5 verification](docs/progress/DAY_05.md) and the [Day 6 handoff and API reference](docs/progress/DAY_06_HANDOFF.md).
+
+## Day 5 test artifacts and learning roadmaps
+
+Apply migration `0007`. Run `.\.venv\Scripts\python.exe -m pytest backend/tests/test_artifacts.py -q` for offline checks. The [API contract](docs/API_CONTRACT.md#tests) describes target selection, downloads and roadmap scoring. Generation requires a scoped provider. Test artifacts remain `not_run`. Normal operation keeps live AI disabled.
+
+The 18 December Neon run used the pinned specialist fixture, local ingestion transport, mocked review specialists and two live Groq requests. The parse_integer case response was rejected during validation after 1,451 ms and 586 reported tokens. Only the generic validation error was retained. Subsequent failures record a safe reason for rejected case data. No live test file was produced. The roadmap response took 925 ms and 368 tokens. One security topic linked to the supported medium-severity Bandit observation (weight 2). The two unverified findings were excluded. Review coverage was partial.
+
+The opt-in `.\.venv\Scripts\python.exe -m evaluation.artifact_smoke --neon --mock-tests` uses temporary development records with mocked cases and no live provider calls. The mock run persisted and downloaded normal, zero and invalid-string cases for parse_integer. A foreign workspace received 404. SQL and vector cleanup passed. After quota renewal and explicit authorization, use `--neon --live-tests` for one Pytest-only Groq request. The separate `--live` mode also requests a roadmap. No mode executes generated code.
+
+## Day 5 fix proposals and approval
+
+Run `.\.venv\Scripts\python.exe -m pytest backend/tests/test_fixes.py -q` for offline regression tests. With the existing local embedding cache, `.\.venv\Scripts\python.exe -m evaluation.fix_smoke --mock` uses the pinned specialist fixture, isolated SQLite and local Qdrant. The empty-list guard and restricted literal parser passed diff and syntax validation. Only the latter reduced diagnostics (Bandit B307). Both proposals were mocked. Behavioral correctness remains unverified.
+
+The first two Milestone 02 live requests produced no exportable fix. Groq rejected the bug request after 1,646 ms without reporting usage. The security response took 1,120 ms and reported 612 tokens. Its literal parser diff rewrote the uncited function declaration and declared three new lines while supplying four. Validation stopped at the evidence boundary before syntax or static checks. Only the HTTP 400 classification was retained for the bug request.
+
+Milestone 02B on 18 December used two additional Groq requests with structured replacements and server-built diffs. Both original strings matched exactly, both diffs applied in memory and both passed syntax validation. The empty-mean guard returned zero on empty input (502 tokens, 1,301 ms provider time, unchanged static diagnostics). The literal parser removed Bandit B307 (479 tokens, 845 ms). Neither introduced diagnostics. Returning zero is an unconfirmed requirement, and literal parsing changes accepted inputs and can exhaust resources. Neither patch was executed, persisted or approved. These are two synthetic observations only. Further live attempts need separate authorization.
+
+Install the pinned backend requirements and apply Alembic head. Use `.\.venv\Scripts\python.exe -m pytest backend/tests/test_patches.py -q` for offline approval tests. The explicit development command `.\.venv\Scripts\python.exe -m evaluation.persistent_patch --neon` uses temporary SQL records and LangGraph checkpoints, a local fixture and mocked Groq and GitHub responses. The Neon run confirmed rollback after an interrupted rejection, recovery in a fresh app, two concurrent approvals returning 200, conflicting rejection returning 409, exact SHA-256 download, unchanged source and scoped checkpoint cleanup. The mock security fix removed B307. The approval integration used mocked generation. Normal fix submission remains locked. See the [approval API](docs/API_CONTRACT.md#fix-and-approval) for preview, digest decisions and export.
 
 ## Day 4 static analysis
 
@@ -155,7 +173,7 @@ The [internal graph](docs/ARCHITECTURE.md#day-4-milestone-01-static-graph) requi
 
 ## Persistent reviews
 
-Apply migration `0005` before starting the worker. Submit an owned ready snapshot to `POST /api/v1/reviews`, poll the returned job and read the [report and findings](docs/API_CONTRACT.md). Normal sessions receive static analysis with an explicit partial result because live AI is disabled.
+Apply migrations through `0007` before starting the worker. Submit an owned ready snapshot to `POST /api/v1/reviews`, poll the returned job and read the [report and findings](docs/API_CONTRACT.md). Normal sessions receive static analysis with an explicit partial result because live AI is disabled.
 
 Run `.\.venv\Scripts\python.exe -m pytest backend/tests/test_reports.py -q` offline. The opt-in command `.\.venv\Scripts\python.exe -m evaluation.persistent_review --neon` writes temporary workspaces to the configured development database. It uses local fixture transport, temporary local vectors and mock specialists. The controlled run scanned three files and combined four observations into three findings. Each specialist saw two of six chunks. No file had complete AI coverage. SQL and vector cleanup passed.
 
