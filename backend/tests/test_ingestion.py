@@ -200,6 +200,13 @@ async def test_permanent_error(user, app, code):
     await worker(app, bad).process(take(app))
     result = (await user.get(JOBS + row["job_id"])).json()
     assert result["status"] == "failed" and not result["error"]["retryable"]
+    path = "/api/v1/snapshots/" + row["snapshot_id"]
+    assert (await user.get(path)).json()["failure"] == result["error"]
+    if code == "REPOSITORY_TOO_LARGE":
+        assert "eligible files" in result["error"]["message"]
+        async with browser(app) as other:
+            await other.post(START)
+            assert (await other.get(path)).status_code == 404
     assert take(app) is None
 
 

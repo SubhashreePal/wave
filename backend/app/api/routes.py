@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -5,20 +6,56 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.security import APIKeyCookie
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session
 
+from ..core.config import GitHubSettings
 from ..core.errors import ApiError
-from ..database.models import Repository, Snapshot, SourceFile, Workspace
+from ..database.models import (
+    CodeChunk,
+    Job,
+    Repository,
+    Snapshot,
+    SourceFile,
+    Workspace,
+)
 from ..services import admission, artifacts, jobs, reports, sessions
 from ..services.review_types import ReviewRequest, Role, Severity
 from .schemas import (
-    GenerateTests, GeneratedResult, TestsReceipt, LearnRequest, LearnReceipt, RoadmapResult,
-    FixRequest, PatchReceipt, PatchPreview, DecisionBody, DecisionResult,
-    ReviewReceipt, ReviewInfo, ReviewPage, FindingPage,
-    ChatRequest, ChatReceipt, MessagePage,
-    Accepted, RepositoryPage, SnapshotPage, Submission,
-    ErrorInfo, ErrorResponse, JobInfo, JobResult, Progress, RepositoryInfo, Revoked,
-    SessionCreated, SessionInfo, SnapshotInfo, SnapshotSummary, Unlock,
+    Accepted,
+    ChatReceipt,
+    ChatRequest,
+    DecisionBody,
+    DecisionResult,
+    ErrorInfo,
+    ErrorResponse,
+    FindingPage,
+    FixRequest,
+    GeneratedResult,
+    GenerateTests,
+    JobInfo,
+    JobResult,
+    LearnReceipt,
+    LearnRequest,
+    MessagePage,
+    PatchPreview,
+    PatchReceipt,
+    Progress,
+    RepositoryInfo,
+    RepositoryPage,
+    ReviewInfo,
+    ReviewPage,
+    ReviewReceipt,
+    Revoked,
+    RoadmapResult,
+    SessionCreated,
+    SessionInfo,
+    SnapshotInfo,
+    SnapshotPage,
+    SnapshotSummary,
+    Submission,
+    TestsReceipt,
+    Unlock,
 )
 
 router = APIRouter(prefix="/api/v1", responses={
@@ -38,8 +75,9 @@ def database(request: Request):
                 expired = True
         if expired:
             raise ApiError("SESSION_EXPIRED")
-    except SQLAlchemyError:
-        raise ApiError("STORAGE_UNAVAILABLE") from None
+    except SQLAlchemyError as exc:
+        logging.getLogger(__name__).warning("Database request failed (%s)", type(exc).__name__)
+        raise ApiError("STORAGE_BUSY" if isinstance(exc, PoolTimeout) else "STORAGE_UNAVAILABLE") from None
 
 
 DB = Annotated[Session, Depends(database, scope="function")]
@@ -47,8 +85,8 @@ DB = Annotated[Session, Depends(database, scope="function")]
 
 def cookie_options(request: Request):
     secure = request.app.state.settings.production
-    return dict(key="__Host-wave_session" if secure else "wave_session",
-                path="/" if secure else "/api/v1", httponly=True, secure=secure, samesite="lax")
+    return {"key": "__Host-wave_session" if secure else "wave_session",
+            "path": "/" if secure else "/api/v1", "httponly": True, "secure": secure, "samesite": "lax"}
 
 
 session_cookie = APIKeyCookie(name="wave_session", auto_error=False, scheme_name="WorkspaceSession",
@@ -77,8 +115,14 @@ def start(request: Request, response: Response, db: DB) -> SessionCreated:
 
 
 @router.get("/sessions/me")
-def me(workspace: Current) -> SessionInfo:
-    return SessionInfo(workspace_id=workspace.id, expires_at=workspace.expires_at, live_enabled=False)
+def me(request: Request, workspace: Current, db: DB) -> SessionInfo:
+    access = request.app.state.access
+    enabled = bool(access and access.allowed(workspace))
+    return SessionInfo(workspace_id=workspace.id, expires_at=workspace.expires_at, live_enabled=enabled,
+                       ai_requests_remaining=access.remaining(db, workspace.id) if enabled else None,
+                       ingestion_allowed=enabled or not request.app.state.settings.production,
+                       live_available=bool(access and access.enabled()),
+                       live_until=workspace.live_until if enabled else None)
 
 
 @router.delete("/sessions/me", status_code=202)
@@ -88,10 +132,24 @@ def end(request: Request, response: Response, workspace: Current, db: DB) -> Rev
     return Revoked(job_id=job.id, status=job.status)
 
 
-@router.post("/sessions/unlock", status_code=403, response_model=ErrorResponse)
-def unlock(body: Unlock, workspace: Current):
-    """Live AI remains disabled until provider quotas and access controls are approved."""
-    raise ApiError("LIVE_ACCESS_REQUIRED")
+def unlock(request: Request, body: Unlock, workspace: Current, db: DB):
+    access = request.app.state.access
+    if not access:
+        raise ApiError("LIVE_ACCESS_REQUIRED")
+    access.unlock(workspace, body.access_code)
+    return me(request, workspace, db)
+
+
+def authorized(request, workspace):
+    access = request.app.state.access
+    return bool(access and access.allowed(workspace))
+
+
+def permission(request, workspace, key, resolve):
+    if authorized(request, workspace):
+        return resolve()
+    # Existing in-process smoke fixtures can only target their exact pinned scope.
+    return getattr(request.app.state, key, None) if not request.app.state.access else None
 
 
 def summary(row: Snapshot):
@@ -120,13 +178,15 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 @router.post("/repositories", status_code=202)
 def submit(body: Submission, request: Request, workspace: Current, db: DB, key: Key = None) -> Accepted:
     """Queue public GitHub ingestion and local indexing. Poll the same job until publication."""
-    return admission.submit(db, workspace.id, request.app.state.settings, key, url=body.url)
+    return admission.submit(db, workspace.id, request.app.state.settings, key, url=body.url,
+                            granted=authorized(request, workspace))
 
 
 @router.post("/repositories/{id}/reindex", status_code=202)
 def reindex(id: UUID, request: Request, workspace: Current, db: DB, key: Key = None) -> Accepted:
     """Build a new snapshot and replace the active index only after validation."""
-    return admission.submit(db, workspace.id, request.app.state.settings, key, repository=id)
+    return admission.submit(db, workspace.id, request.app.state.settings, key, repository=id,
+                            granted=authorized(request, workspace))
 
 
 @router.delete("/repositories/{id}", status_code=202)
@@ -158,19 +218,52 @@ def snapshots(id: UUID, workspace: Current, db: DB, cursor: UUID | None = None,
                         next_cursor=rows[limit-1].id if len(rows) > limit else None)
 
 
+def job_error(raw):
+    if not raw:
+        return None
+    error = ErrorInfo.model_validate(raw)
+    if error.code == "REPOSITORY_TOO_LARGE":
+        limits = GitHubSettings()
+        error.message = (
+            f"Repository exceeds import limits. Choose a smaller public Python repository "
+            f"with at most {limits.max_eligible_files} eligible files and "
+            f"{limits.max_source_bytes:,} source bytes. Large or incomplete file trees are also rejected."
+        )
+    return error
+
+
 @router.get("/snapshots/{id}")
 def snapshot(id: UUID, workspace: Current, db: DB) -> SnapshotInfo:
     row = jobs.require(db.scalar(jobs.snapshots(workspace.id).where(Snapshot.id == id)))
     files = db.scalars(select(SourceFile.path).where(SourceFile.snapshot_id == id).order_by(SourceFile.path))
-    return SnapshotInfo(**summary(row).model_dump(), repository_id=row.repository_id,
-                        coverage=row.coverage_json, summary=row.summary_json, tree=list(files))
+    failure = None
+    if row.status == "failed":
+        failure = job_error(db.scalar(select(Job.error_json).where(
+            Job.workspace_id == workspace.id, Job.snapshot_id == row.id,
+            Job.type.in_(("ingest", "index")), Job.status == "failed"
+        ).order_by(Job.created_at.desc()).limit(1)))
+    info = row.summary_json
+    if info and row.status in ("ready", "outdated"):
+        # Limit response size even for files with thousands of tiny functions.
+        symbols = db.execute(select(SourceFile.path, CodeChunk.symbol, CodeChunk.symbol_type)
+                             .join(CodeChunk, CodeChunk.source_file_id == SourceFile.id)
+                             .where(SourceFile.snapshot_id == row.id, CodeChunk.snapshot_id == row.id,
+                                    CodeChunk.symbol.is_not(None))
+                             .distinct().order_by(SourceFile.path, CodeChunk.symbol, CodeChunk.symbol_type)
+                             .limit(201)).all()
+        info = {**info, "symbol_preview": [
+            {"path": path, "name": name, "kind": kind} for path, name, kind in symbols[:200]
+        ], "more_symbols": len(symbols) > 200}
+    return SnapshotInfo(**summary(row).model_dump(), repository_id=row.repository_id, failure=failure,
+                        coverage=row.coverage_json, summary=info, tree=list(files))
 
 
 @router.post("/chat", status_code=202)
 def ask(body: ChatRequest, request: Request, workspace: Current, db: DB, key: Key = None) -> ChatReceipt:
-    """Queue snapshot-pinned chat. Normal application access remains locked."""
+    """Queue snapshot-pinned chat. Live access requires a current grant."""
     from ..services import chat
-    return chat.submit(db, workspace.id, body, key, getattr(request.app.state, "chat_scope", None),
+    return chat.submit(db, workspace.id, body, key, permission(
+        request, workspace, "chat_scope", lambda: artifacts.scope_for(db, workspace.id, body.snapshot_id)),
                        request.app.state.settings.max_chat_per_minute_per_workspace)
 
 
@@ -190,13 +283,14 @@ def job_status(id: UUID, workspace: Current, db: DB) -> JobInfo:
                    type=job.type, stage=job.stage, status=job.status,
                    progress=Progress.model_validate(progress) if progress else None,
                    result=JobResult.model_validate(result) if job.status in ("succeeded", "partial") and result else None,
-                   error=ErrorInfo.model_validate(job.error_json) if job.error_json else None)
+                   error=job_error(job.error_json))
 
 
 @router.post("/reviews", status_code=202)
-def request_review(body: ReviewRequest, workspace: Current, db: DB, key: Key = None) -> ReviewReceipt:
-    """Queue one ready snapshot. Normal operation runs only local analyzers."""
-    return reports.submit(db, workspace, body.snapshot_id, key)
+def request_review(body: ReviewRequest, request: Request, workspace: Current, db: DB, key: Key = None) -> ReviewReceipt:
+    """Queue one ready snapshot. Locked sessions run only local analyzers."""
+    use_ai = authorized(request, workspace) and request.app.state.access.remaining(db, workspace.id) > 0
+    return reports.submit(db, workspace, body.snapshot_id, key, live=use_ai)
 
 
 @router.get("/reviews")
@@ -219,7 +313,8 @@ def findings(id: UUID, workspace: Current, db: DB, severity: Severity | None = N
 @router.post("/fixes", status_code=202)
 def request_fix(body: FixRequest, request: Request, workspace: Current, db: DB, key: Key = None) -> PatchReceipt:
     from ..services import patches
-    return patches.submit(db, workspace.id, body.finding_id, key, getattr(request.app.state, "fix_scope", None))
+    return patches.submit(db, workspace.id, body.finding_id, key, permission(
+        request, workspace, "fix_scope", lambda: patches.scoped(patches.load(db, workspace.id, body.finding_id))))
 
 
 @router.get("/fixes/{id}")
@@ -251,7 +346,8 @@ def download_patch(id: UUID, request: Request, workspace: Current, db: DB) -> Re
 
 @router.post("/tests", status_code=202)
 def generate_tests(body: GenerateTests, request: Request, workspace: Current, db: DB, key: Key = None) -> TestsReceipt:
-    return artifacts.submit(db, workspace.id, "tests", body, getattr(request.app.state, "artifact_scope", None), key)
+    return artifacts.submit(db, workspace.id, "tests", body, permission(
+        request, workspace, "artifact_scope", lambda: artifacts.scope_for(db, workspace.id, body.snapshot_id)), key)
 
 
 @router.get("/tests/{id}")
@@ -271,7 +367,9 @@ def download_tests(id: UUID, workspace: Current, db: DB) -> Response:
 
 @router.post("/learning/roadmaps", status_code=202)
 def request_roadmap(body: LearnRequest, request: Request, workspace: Current, db: DB, key: Key = None) -> LearnReceipt:
-    return artifacts.submit(db, workspace.id, "roadmap", body, getattr(request.app.state, "artifact_scope", None), key)
+    return artifacts.submit(db, workspace.id, "roadmap", body, permission(
+        request, workspace, "artifact_scope", lambda: artifacts.scope_for(
+            db, workspace.id, reports.detail(db, workspace.id, body.review_id)["snapshot_id"])), key)
 
 
 @router.get("/learning/roadmaps/{id}")

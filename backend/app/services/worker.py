@@ -17,7 +17,9 @@ log = logging.getLogger(__name__)
 class Worker:
     def __init__(self, transaction, storage, settings, *, scope=None, github=None, fetch=retrieve, index_sources=True,
                  chat_scope=None, chat_provider=None, review_team=None, fix_scope=None, fix_provider=None,
-                 artifact_scope=None, artifact_provider=None):
+                 artifact_scope=None, artifact_provider=None, access=None, model=None):
+        self.access, self.model = access, model
+        self.account = "groq"
         self.transaction = transaction
         self.storage = storage
         self.settings = settings
@@ -67,13 +69,13 @@ class Worker:
             try:
                 await self.call(ops.expire, self.scope)
                 while not self.stop.is_set() and len(self.active) < self.settings.worker_concurrency:
-                    ticket = await self.call(ops.claim, self.settings, self.retries, self.scope)
+                    ticket = await self.call(ops.claim, self.settings, self.retries, self.scope, self.access)
                     if not ticket:
                         break
                     task = asyncio.create_task(self.process(ticket))
                     self.active.add(task)
                     task.add_done_callback(self.active.discard)
-            except Exception:
+            except Exception:  # noqa: BLE001 - keep the dispatcher alive across transient storage faults
                 log.warning("Worker polling unavailable. Retrying on next poll.")
             try:
                 await asyncio.wait_for(self.stop.wait(), self.settings.worker_poll_seconds)
@@ -110,25 +112,29 @@ class Worker:
     async def process(self, ticket):
         artifact_reason = None
         try:
+            runner = self
+            if self.access and self.model and ticket.kind in ("chat", "review", "fix", "tests", "roadmap"):
+                from .live import bind
+                runner = await bind(self, ticket)
             if ticket.kind == "ingest":
                 data = await self.leased(ticket, self.download(ticket))
                 await self.call(ops.persist, ticket, data, index_sources=self.index_sources)
             elif ticket.kind in ("tests", "roadmap"):
                 from . import artifacts
                 async with asyncio.timeout(120):
-                    await self.leased(ticket, artifacts.run(self, ticket))
+                    await self.leased(ticket, artifacts.run(runner, ticket))
             elif ticket.kind == "fix":
                 from . import patches
                 async with asyncio.timeout(180):
-                    await self.leased(ticket, patches.run(self, ticket))
+                    await self.leased(ticket, patches.run(runner, ticket))
             elif ticket.kind == "review":
                 from . import review_jobs
                 async with asyncio.timeout(240):
-                    await self.leased(ticket, review_jobs.run(self, ticket))
+                    await self.leased(ticket, review_jobs.run(runner, ticket))
             elif ticket.kind == "chat":
                 from . import chat
                 async with asyncio.timeout(90):
-                    return await self.leased(ticket, chat.run(self, ticket))
+                    return await self.leased(ticket, chat.run(runner, ticket))
             elif ticket.kind == "index":
                 from . import semantic
                 if ticket.discard:
@@ -149,7 +155,8 @@ class Worker:
                 artifact_reason = "invalid_structured_response"
                 code = "VALIDATION_ERROR"
             elif ticket.kind in ("chat", "fix", "tests", "roadmap"):
-                code = {"rate_limited": "RATE_LIMITED", "daily_budget_exhausted": "QUOTA_EXHAUSTED"}.get(
+                code = {"rate_limited": "RATE_LIMITED", "access_revoked": "LIVE_ACCESS_REQUIRED",
+                        "daily_budget_exhausted": "QUOTA_EXHAUSTED"}.get(
                     str(exc), "PROVIDER_UNAVAILABLE")
         except LookupError:
             code = "INVALID_EVIDENCE" if ticket.kind == "review" else (
@@ -161,7 +168,7 @@ class Worker:
                 code = "VALIDATION_ERROR"
             if ticket.kind in ("chat", "fix", "tests", "roadmap") and isinstance(exc, ApiError) and exc.code == "LIVE_ACCESS_REQUIRED":
                 code = exc.code
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - job boundary must persist a sanitized terminal error
             storage = isinstance(exc, SQLAlchemyError) or ticket.kind != "ingest"
             code, delay = ("STORAGE_UNAVAILABLE" if storage else "INTERNAL_ERROR"), None
         try:
@@ -184,5 +191,5 @@ class Worker:
                 await self.call(ops.fail, ticket, code, self.retries, delay)
         except ops.LostLease:
             pass
-        except Exception:
+        except Exception:  # noqa: BLE001 - leave failed writes fenced for lease recovery
             log.warning("Could not record job failure. Recovery will use lease expiration.")

@@ -1,4 +1,4 @@
-"""Internal, snapshot-pinned chat. No provider is configured by the web server."""
+"""Snapshot-pinned chat with explicit provider scope."""
 import json
 import re
 from datetime import timedelta

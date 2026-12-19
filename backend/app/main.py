@@ -3,13 +3,14 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI, Response
 
-from .api.routes import router
-from .api.schemas import Readiness
+from .api.routes import router, unlock
+from .api.schemas import ErrorResponse, Readiness, SessionInfo
 from .api.security import development_docs, install_security
 from .core.config import Settings
 from .core.errors import ApiError
 from .database.postgres import transaction
 from .database.storage import Storage
+from .services import live
 from .services.worker import Worker
 
 settings = Settings()
@@ -19,7 +20,8 @@ storage = Storage()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
-        async with Worker(app.state.transaction, storage, app.state.settings):
+        async with (live.provider(app.state.access) as model,
+                    Worker(app.state.transaction, storage, app.state.settings, access=app.state.access, model=model)):
             yield
     finally:
         storage.close()
@@ -43,6 +45,7 @@ def create_app(config: Settings) -> FastAPI:
                               "Use the same origin for mutations. Live AI is disabled.",
                   openapi_url=None if config.production else "/openapi.json", redirect_slashes=False)
     api.state.settings = config
+    api.state.access = live.configured(config)
 
     def open_transaction():
         try:
@@ -55,6 +58,9 @@ def create_app(config: Settings) -> FastAPI:
     api.get("/health")(health)
     api.get("/ready", response_model=Readiness, responses={503: {"model": Readiness}})(ready)
     api.include_router(router)
+    api.post("/api/v1/sessions/unlock", status_code=200 if config.live_ai_enabled else 403,
+             response_model=SessionInfo if config.live_ai_enabled else ErrorResponse,
+             responses=router.responses)(unlock)
     if not config.production:
         development_docs(api)
     return api

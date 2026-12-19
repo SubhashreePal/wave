@@ -1,0 +1,35 @@
+{
+    admin off
+    auto_https off
+    persist_config off
+}
+
+:8443 {
+    tls /certs/fullchain.pem /certs/privkey.pem
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    }
+    @invalid {
+        path /api/*
+        not method GET HEAD OPTIONS
+        not header Origin {$PUBLIC_ORIGIN}
+    }
+    respond @invalid 403
+    @backend path /api/* /health /ready
+    handle @backend {
+        request_body {
+            max_size 64KB
+        }
+        reverse_proxy api:8000 {
+            header_up X-Wave-Proxy {env.PROXY_SECRET}
+            header_up X-Wave-Client-IP {remote_host}
+        }
+    }
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

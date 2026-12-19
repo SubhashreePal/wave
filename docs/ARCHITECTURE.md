@@ -353,7 +353,7 @@ Findings represent observed problems in an analyzed codebase. They are not a mea
 | Component | Choice and status |
 | --- | --- |
 | Backend language and API | Python, FastAPI |
-| Frontend | Planned React + Vite, proposed Vercel hosting |
+| Frontend | Local React + TypeScript SPA using Vite, React Router, TanStack Query and Tailwind. Hosting remains proposed |
 | Backend hosting | Render proposed |
 | Agent orchestration | LangGraph planned |
 | Code parsing | Python AST planned |
@@ -375,7 +375,7 @@ Known infrastructure constraints:
 
 GroqCloud openai/gpt-oss-120b passed synthetic text and structured generation. The alternative openai/gpt-oss-20b was listed only. Gemini remains an inactive adapter after HTTP 403. Local FastEmbed passed document, query and repeatability checks. No automatic fallback. See [live observations](../README.md#provider-validation-15-december-2026).
 
-Target development cost is ₹0, conditional on staying within free-tier quotas. Application AI is disabled. A demo unlock and clearly labeled precomputed samples are planned.
+Target development cost is ₹0, conditional on staying within free-tier quotas. Application AI defaults to disabled. The offline demo uses local data. A separate optional server-side grant authorizes a workspace for up to one hour. Migration 0008 adds workspaces.live_until and ai_usage. See [access controls](FRONTEND_CONTRACT.md#live-ai-readiness).
 
 ---
 
@@ -471,3 +471,4 @@ WAVE/
 - Check patch applicability to the immutable snapshot in an isolated scratch directory; reject traversal, symlinks, binary changes and edits outside indexed files. Approval binds the patch digest and snapshot; it authorizes export only.
 - Verification distinguishes exact source matching, rule support and semantic plausibility; none proves a bug.
 - See API_CONTRACT.md for job and resource state machines.
+- Day 6 packaging uses one private FastAPI instance and a same-origin Caddy HTTPS gateway for static assets and proxy authentication. Production ingestion requires an active grant before queueing and before GitHub retrieval. A single persistent local vector directory and shared daily slot ledger must follow the deployment. See [deployment constraints and verification](PREDEPLOYMENT.md).

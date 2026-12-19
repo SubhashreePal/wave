@@ -1,0 +1,214 @@
+.desk {
+  display: grid;
+  grid-template-columns: 225px 1fr;
+  min-height: 100dvh;
+  transition: grid-template-columns 0.2s;
+}
+.rail {
+  background: var(--color-base);
+  border-right: 1px solid var(--color-edge);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rail > a {
+  margin: 24px;
+}
+.rail .tabs {
+  border: 0;
+  display: grid;
+  gap: 3px;
+}
+.rail .tabs button {
+  min-height: 44px;
+}
+@media (min-width: 801px) {
+  .compact .rail {
+    visibility: hidden;
+  }
+}
+.desk .panel > h3 svg {
+  margin-right: 7px;
+  color: var(--color-hover);
+}
+.desk .panel > h3 {
+  margin-bottom: 20px;
+}
+.compact {
+  grid-template-columns: 0 1fr;
+}
+.desk header {
+  height: 74px;
+  border-bottom: 1px solid var(--color-edge);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4%;
+  font-weight: 550;
+}
+.desk header > span,
+.desk code {
+  color: #aaa;
+}
+.account {
+  margin-left: auto;
+  position: relative;
+}
+.account summary {
+  font-size: 14px;
+  border: 0;
+}
+.account i {
+  display: inline-block;
+  background: #65d7a0;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+}
+.account .panel {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  width: min(320px, 85vw);
+  z-index: 3;
+}
+.content,
+.gate {
+  width: min(92%, 1120px);
+  margin: 40px auto;
+  overflow-wrap: anywhere;
+}
+.gate {
+  max-width: 480px;
+  margin: 12vh auto;
+  display: grid;
+  gap: 22px;
+}
+.desk h1 {
+  font-size: clamp(30px, 4vw, 46px);
+  margin: 34px 0 24px;
+}
+.desk h3 {
+  margin: 10px 0;
+}
+.notice {
+  background: #ff62000a;
+  color: #ccb9ad;
+  padding: 14px 18px;
+  border-left: 2px solid var(--color-hot);
+}
+.content a,
+.gate a:not(.brand) {
+  color: var(--color-hover);
+}
+.desk p,
+.desk pre,
+.panel button,
+.desk code,
+.panel,
+.desk form,
+fieldset > button,
+fieldset > select {
+  margin: 14px 0;
+}
+.panel,
+.desk form {
+  background: var(--color-base);
+  padding: clamp(15px, 2vw, 28px);
+  border: 1px solid var(--color-edge);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.desk form {
+  display: flex;
+  gap: 14px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.desk label {
+  color: #ccc;
+  font-size: 13px;
+  flex: 1 1 240px;
+}
+.desk input,
+.desk textarea,
+.desk progress {
+  display: block;
+  width: 100%;
+  margin-top: 9px;
+  background: var(--color-ink);
+}
+.desk progress {
+  accent-color: var(--color-hot);
+  height: 6px;
+}
+.desk code {
+  display: block;
+}
+.desk button,
+.desk select {
+  max-width: 100%;
+}
+.panel button,
+fieldset > select,
+fieldset > button {
+  margin-right: 8px;
+}
+.high {
+  color: #ff8981;
+}
+.medium {
+  color: #ffd581;
+}
+.low {
+  color: #6bddb0;
+}
+.skeleton {
+  background: linear-gradient(110deg, #111 30%, #222 48%, #111 66%);
+  background-size: 200%;
+  animation: load 1.5s infinite;
+  padding: 20px;
+  color: #aaa;
+}
+@keyframes load {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (max-width: 800px) {
+  .desk {
+    display: block;
+  }
+  .desk header > span,
+  .compact .tabs {
+    display: none;
+  }
+  .desk header {
+    height: 58px;
+  }
+  .rail .brand {
+    margin: 12px 18px;
+  }
+  .rail > a:last-child {
+    position: absolute;
+    top: 12px;
+    right: 18px;
+    margin: 0;
+  }
+  .content {
+    margin: 22px auto;
+  }
+  .desk .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .desk.compact .tabs {
+    display: none;
+  }
+  .desk .tabs button {
+    padding: 9px 5px;
+    font-size: 12px;
+  }
+  .desk summary {
+    font-size: 16px;
+  }
+}

@@ -22,10 +22,20 @@ class Workspace(Record, Base):
     __tablename__ = "workspaces"
     session_hash: Mapped[str] = mapped_column(unique=True)
     live_enabled: Mapped[bool] = mapped_column(server_default=text("false"))
+    live_until: Mapped[datetime | None]
     last_review_at: Mapped[datetime | None]
     last_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(index=True)
     deleted_at: Mapped[datetime | None]
+
+
+class AIUsage(Base):
+    """UTC counters survive workspace deletion. Subjects contain no session identifiers."""
+    __tablename__ = "ai_usage"
+    day: Mapped[str] = mapped_column(primary_key=True)
+    subject: Mapped[str] = mapped_column(primary_key=True)
+    requests: Mapped[int]
+    tokens: Mapped[int]
 
 
 class Repository(Record, Base):

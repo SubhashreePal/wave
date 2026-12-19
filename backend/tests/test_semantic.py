@@ -80,6 +80,14 @@ async def publish(app, user, worker):
     return scope
 
 
+async def test_scoped_symbol_preview(app, user, worker):
+    scope = await publish(app, user, worker)
+    response = await user.get(f"/api/v1/snapshots/{scope.snapshot_id}")
+    info = response.json()["summary"]
+    assert info["symbol_preview"] == [{"path": "main.py", "name": "answer", "kind": "function"}]
+    assert not info["more_symbols"]
+
+
 async def test_traceable_same_line_and_isolation(app, user, worker):
     scope = await publish(app, user, worker)
     with worker.transaction() as db:

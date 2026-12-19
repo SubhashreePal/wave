@@ -9,8 +9,18 @@ from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from ..database.models import (
-    CodeChunk, Conversation, Message, IdempotencyKey, IngestionUsage, Job, Repository, Review,
-    ReviewFinding, Snapshot, SourceFile, Workspace,
+    CodeChunk,
+    Conversation,
+    IdempotencyKey,
+    IngestionUsage,
+    Job,
+    Message,
+    Repository,
+    Review,
+    ReviewFinding,
+    Snapshot,
+    SourceFile,
+    Workspace,
 )
 from . import jobs, sessions
 from .github import GitHubError
@@ -21,7 +31,7 @@ MESSAGES = {
     "REPOSITORY_INACCESSIBLE": "Public repository unavailable.",
     "UNSUPPORTED_LANGUAGE": "No usable Python source.",
     "REPOSITORY_TOO_LARGE": "Repository exceeds ingestion limits.",
-    "RATE_LIMITED": "GitHub rate limit reached.",
+    "RATE_LIMITED": "Request rate limit reached.",
     "UPSTREAM_INVALID_RESPONSE": "GitHub data could not be verified.",
     "PROVIDER_UNAVAILABLE": "Provider unavailable.",
     "QUOTA_EXHAUSTED": "Provider budget exhausted.",
@@ -65,7 +75,7 @@ def expire(db: Session, scope=None):
         sessions.revoke(db, workspace)
 
 
-def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
+def claim(db: Session, settings, retries: int, scope=None, access=None) -> Claim | None:
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(8735402)"))
     current = now(db)
@@ -85,8 +95,6 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
             Job.type.in_(("chat", "review", "fix", "tests", "roadmap")), Job.status == "running", Job.lease_until > current))
         if active_ai >= settings.max_global_ai_jobs:
             query = query.where(Job.type.not_in(("chat", "review", "fix", "tests", "roadmap")))
-    if settings.production:
-        query = query.where(Job.type.not_in(("ingest", "index")))
     if scope is not None:
         query = query.where(Job.workspace_id.in_(scope))
     pair = db.execute(query.order_by(Job.created_at).limit(1).with_for_update(skip_locked=True)).first()
@@ -103,6 +111,14 @@ def claim(db: Session, settings, retries: int, scope=None) -> Claim | None:
             job.status, job.stage = "failed", "invalid_target"
             job.lease_owner = job.lease_until = None
             job.error_json = error("INTERNAL_ERROR", False, {"reason": "invalid_target"})
+            return None
+        if settings.production and job.type == "ingest" and not (
+            access and access.allowed(workspace) and (job.input_json or {}).get("production_grant")
+        ):
+            snapshot.status = job.status = "failed"
+            job.stage = "authorization_expired"
+            job.error_json = error("LIVE_ACCESS_REQUIRED", False, {})
+            job.lease_owner = job.lease_until = None
             return None
     if job.type == "ingest":
         if job.attempts >= retries + 1:

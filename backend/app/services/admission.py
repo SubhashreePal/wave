@@ -40,8 +40,8 @@ def digest(value: str):
 
 
 def submit(db: Session, workspace: UUID, settings: Settings, key: str | None, *,
-           url: str | None = None, repository: UUID | None = None):
-    if settings.production:
+           url: str | None = None, repository: UUID | None = None, granted: bool = False):
+    if settings.production and not granted:
         raise ApiError("LIVE_ACCESS_REQUIRED")
     route = f"repositories/{repository}/reindex" if repository else "repositories"
     if repository:
@@ -86,10 +86,11 @@ def submit(db: Session, workspace: UUID, settings: Settings, key: str | None, *,
         snapshot = Snapshot(workspace_id=workspace, repository_id=repo.id, embedding_version="source_only")
         db.add(snapshot)
         db.flush()
-        job = jobs.create_job(db, workspace, "ingest", snapshot.id)
+        job = jobs.create_job(db, workspace, "ingest", snapshot.id,
+                              inputs={"production_grant": True} if settings.production else {})
         job.stage = "queued"
-    result = dict(repository_id=str(repo.id), snapshot_id=str(job.snapshot_id),
-                  job_id=str(job.id), status=job.status)
+    result = {"repository_id": str(repo.id), "snapshot_id": str(job.snapshot_id),
+              "job_id": str(job.id), "status": job.status}
     if key:
         # Bound duplicate aliases even when they do not consume an ingestion slot.
         if db.scalar(select(func.count()).select_from(IdempotencyKey).where(

@@ -1,9 +1,13 @@
+import logging
 from threading import Lock
 
 from sqlalchemy import text
 
 from ..core.config import EmbeddingSettings, PostgresSettings, VectorSettings
 from .postgres import engine_for, transaction
+
+
+log = logging.getLogger(__name__)
 
 
 class Storage:
@@ -42,11 +46,12 @@ class Storage:
         with transaction(self.engine) as session:
             if session.scalar(text("SELECT 1")) != 1 or session.scalar(
                 text("SELECT version_num FROM alembic_version")
-            ) != "0007":
+            ) != "0008":
+                log.error("PostgreSQL schema mismatch. Expected 0008. Check Alembic and restart WAVE.")
                 raise RuntimeError("Schema unavailable")
             session.execute(text("SELECT w.id, r.id, s.tree_sha, f.blob_sha, j.id, k.key, u.count, c.start_offset "
                                  "FROM workspaces w, repositories r, snapshots s, source_files f, "
-                                 "jobs j, idempotency_keys k, ingestion_usage u, code_chunks c, conversations, messages, reviews, findings, patches, checkpoints, generated_tests, roadmaps LIMIT 0"))
+                                 "jobs j, idempotency_keys k, ingestion_usage u, code_chunks c, conversations, messages, reviews, findings, patches, checkpoints, generated_tests, roadmaps, ai_usage LIMIT 0"))
 
     def readiness(self):
         checks = {}
@@ -54,7 +59,8 @@ class Storage:
             try:
                 probe()
                 checks[name] = "ok"
-            except Exception:
+            except Exception as exc:
+                log.warning("Readiness failed for %s (%s)", name, type(exc).__name__)
                 checks[name] = "unavailable"
         return checks
 

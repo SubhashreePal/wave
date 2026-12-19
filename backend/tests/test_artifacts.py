@@ -29,6 +29,13 @@ FILE = "def parse_integer(text):\n    return int(text)\n"
 TARGET = gen.target([source("src/pkg/parser.py", FILE)], "src/pkg/parser.py", "parse_integer")
 
 
+def test_boolean_expectations_and_case_budget():
+    case = gen.Case(kind="normal", args='["1"]', expected="true")
+    assert "subject('1') is True" in gen.render(TARGET, PLAN.model_copy(update={"cases": [case]}))
+    with pytest.raises(ValueError, match="case_count"):
+        gen.render(TARGET, PLAN.model_copy(update={"cases": [case, *PLAN.cases]}))
+
+
 def test_syntax_import_assertions_and_methods():
     code = gen.render(TARGET, PLAN)
     assert code.startswith("import pytest\nfrom pkg.parser import parse_integer as subject")
@@ -263,7 +270,7 @@ def test_string_and_null_results_are_literals():
         gen.WireCase(kind="normal", args_json='["a"]', result_json='"hello"', raises=""),
         gen.WireCase(kind="boundary", args_json="[null]", result_json="null", raises="")])
     code = gen.render(TARGET, gen.normalize(plan))
-    assert "subject('a') == 'hello'" in code and "subject(None) == None" in code
+    assert "subject('a') == 'hello'" in code and "subject(None) is None" in code
 
 
 @pytest.mark.parametrize("suffix", ["parse_integer = other", "from x import parse_integer", "import x as parse_integer"])

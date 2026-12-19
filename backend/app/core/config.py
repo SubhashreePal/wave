@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     backend_host: str = Field(default="127.0.0.1", min_length=1)
     backend_port: int = Field(default=8000, ge=1, le=65535)
     cors_allowed_origins: list[str] = Field(default_factory=list)
+    live_ai_enabled: bool = False
+    demo_access_code: SecretStr | None = Field(default=None, repr=False)
+    workspace_daily_request_limit: PositiveInt | None = None
+    workspace_daily_token_limit: PositiveInt | None = None
     proxy_secret: SecretStr | None = Field(default=None, repr=False)
     session_requests_per_ip: int = Field(default=10, ge=1, le=1000)
     ingestion_workspace_per_hour: int = Field(default=4, ge=1, le=100)

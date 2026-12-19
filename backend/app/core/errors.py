@@ -10,7 +10,7 @@ ERRORS = {
     "UPSTREAM_INVALID_RESPONSE": (502, "Unable to verify upstream freshness."),
     "INVALID_GITHUB_URL": (400, "Expected a public GitHub repository root URL."),
     "IDEMPOTENCY_CONFLICT": (409, "This key was already used for a different request."),
-    "QUOTA_EXHAUSTED": (429, "Hourly usage limit reached."),
+    "QUOTA_EXHAUSTED": (429, "Usage limit reached."),
     "SESSION_REQUIRED": (401, "A valid session is required."),
     "SESSION_EXPIRED": (401, "The session has expired."),
     "INVALID_ORIGIN": (403, "Request origin is not allowed."),
@@ -20,7 +20,8 @@ ERRORS = {
     "JOB_ALREADY_ACTIVE": (409, "A job is already active in this workspace."),
     "VALIDATION_ERROR": (422, "Request validation failed."),
     "RATE_LIMITED": (429, "Too many requests. Try again later."),
-    "STORAGE_UNAVAILABLE": (503, "Storage is temporarily unavailable."),
+    "STORAGE_BUSY": (503, "Database connections are busy. Wait a few seconds, then refresh the workspace."),
+    "STORAGE_UNAVAILABLE": (503, "Database request failed. Check services in the Session menu and retry."),
     "INTERNAL_ERROR": (500, "An internal error occurred."),
 }
 

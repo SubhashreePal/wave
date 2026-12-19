@@ -25,7 +25,7 @@ def connection_url(settings: PostgresSettings, *, direct=False):
 
 def engine_for(settings: PostgresSettings, *, direct=False):
     pool = dict(poolclass=NullPool) if direct else dict(
-        pool_size=2, max_overflow=0, pool_timeout=5, pool_recycle=300, pool_pre_ping=True,
+        pool_size=2, max_overflow=0, pool_timeout=15, pool_recycle=300, pool_pre_ping=True,
     )
     return create_engine(connection_url(settings, direct=direct), **pool, hide_parameters=True,
                          connect_args={"connect_timeout": 8, "prepare_threshold": None,

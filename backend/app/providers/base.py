@@ -3,7 +3,7 @@ import math
 import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -68,7 +68,7 @@ def classify(exc: Exception) -> str:
 
 @dataclass
 class Budget:
-    """Local CLI only. Reserve a whole request slot before each network attempt."""
+    """Shared web and CLI budget. Reserve a whole request slot before each network attempt."""
 
     directory: Path
     provider: Literal["groq", "gemini"]
@@ -76,8 +76,12 @@ class Budget:
     tokens: int
     tokens_per_slot: int
 
+    def remaining(self, day: str) -> int:
+        slots = min(self.requests, self.tokens // self.tokens_per_slot)
+        return sum(not (self.directory / f"{day}-{self.provider}-{slot}").exists() for slot in range(slots))
+
     def reserve(self) -> None:
-        day = datetime.now(timezone.utc).date()
+        day = datetime.now(UTC).date()
         self.directory.mkdir(exist_ok=True)
         slots = min(self.requests, self.tokens // self.tokens_per_slot)
         for slot in range(slots):
@@ -111,7 +115,7 @@ class Policy:
             try:
                 async with asyncio.timeout(self.timeout):
                     return await request(), attempt
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - normalize opaque SDK errors without exposing provider data
                 category = classify(exc)
                 headers = getattr(getattr(exc, "response", None), "headers", {}) or {}
                 delayed = "retry-after" in headers or "Retry-After" in headers

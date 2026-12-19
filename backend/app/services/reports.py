@@ -9,7 +9,7 @@ from ..database.vectors import Scope
 from . import admission, jobs, semantic
 
 
-def submit(db, workspace, sid, key):
+def submit(db, workspace, sid, key, *, live=False):
     # Session authentication holds this workspace's row lock until commit.
     wid = workspace.id
     snap = jobs.require(db.scalar(jobs.snapshots(wid).where(Snapshot.id == sid)))
@@ -34,7 +34,7 @@ def submit(db, workspace, sid, key):
         raise ApiError("JOB_ALREADY_ACTIVE")
     if workspace.last_review_at and jobs.as_utc(workspace.last_review_at) + timedelta(hours=1) > now:
         raise ApiError("QUOTA_EXHAUSTED")
-    job = jobs.create_job(db, wid, "review", sid)
+    job = jobs.create_job(db, wid, "review", sid, inputs={"live": live})
     job.stage = "queued"
     row = Review(job_id=job.id, snapshot_id=sid, commit_sha=sha)
     workspace.last_review_at = now

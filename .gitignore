@@ -11,6 +11,10 @@ credentials*.json
 *.log
 
 .venv/
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
 venv/
 __pycache__/
 *.py[cod]
@@ -21,6 +25,8 @@ __pycache__/
 htmlcov/
 *.egg-info/
 .provider-usage/
+.ai-disabled
+/tmp-wave-*/
 .fastembed-cache/
 .qdrant-data/
 qdrant_data/
@@ -70,3 +76,10 @@ id_ecdsa
 service-account*.json
 *.env.*
 !.env.example
+!production.env.example
+
+# Local editor preferences and unpublished acceptance materials
+/.vscode/
+/frontend/open-acceptance.mjs
+/evaluation/fixtures/wave-acceptance-project/
+/evaluation/wave-acceptance-expected.md

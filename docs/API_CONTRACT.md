@@ -12,12 +12,12 @@ The browser accesses a same-origin server-side proxy. `POST /sessions` issues a 
 
 Paths below are relative to `/api/v1` except health and readiness. All POST job endpoints accept one optional `Idempotency-Key` header scoped to workspace, endpoint and body digest. Identical retries return the existing receipt, a different payload returns 409 and multiple key headers return 422. Responses are JSON unless marked otherwise. Resource GETs include their ID, created_at and snapshot_id where applicable.
 
-Day 5 exposes 30 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. The Day 2 unlock route returns 403 LIVE_ACCESS_REQUIRED for authenticated valid requests. Its 200 response remains a future contract. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
+Day 5 exposes 30 operations in the development OpenAPI schema. Start with POST /sessions. The browser sends the HttpOnly cookie on subsequent same-origin calls. Production uses the secure host-only cookie and disables Swagger. The table includes planned operations. Day 6 enables the unlock response only on configured servers. SessionInfo includes live_available, live_enabled, nullable live_until, ingestion_allowed and ai_requests_remaining. The last value is null without a current grant. Otherwise it estimates whole requests remaining across the UTC workspace, web and shared checkout limits. It cannot guarantee external account availability. A review submitted at zero capacity runs static checks only. Production repository submission and reindex require a valid grant at admission and again at ingestion claim. Local indexing continues after source retrieval. Snapshot detail summary includes symbol_preview (up to 200 distinct path/name/kind entries from owned indexed chunks) and more_symbols when indexed. The default disabled schema still documents 403. Readiness returns the same checks schema on 200 and 503. Other API failures use the error envelope.
 
 | Method | Path | Request | Success response |
 |---|---|---|---|
 | POST | /sessions | empty | 201 workspace_id, expires_at; cookie |
-| POST | /sessions/unlock | access_code | Day 2 returns 403, planned success is 200 live_enabled |
+| POST | /sessions/unlock | access_code | 200 SessionInfo for a valid code on an enabled server, 403 otherwise |
 | GET | /sessions/me | — | 200 workspace_id, expires_at, live_enabled |
 | DELETE | /sessions/me | — | 202 cleanup job, clear cookie |
 | POST | /repositories | url | 202 repository_id, snapshot_id, job_id, status |
@@ -204,7 +204,11 @@ Job: queued → running → succeeded / partial / failed; retryable errors reque
 
 Patch: generating → validating → invalid OR pending → approved / rejected. Export is separately gated; stale patches not exportable as current changes. Persist checkpoint and approval state; resume with thread ID only after authorization. Make resume idempotent and reconcile after a crash between checkpoint and SQL state updates. No external side effect in an interrupt node before approval.
 
-Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one active job per workspace, two global AI jobs, five chat submissions/minute/workspace, one review/hour/workspace, two transient retries. Max provider context/output tokens and daily global limits must be configured after smoke tests; fail closed until configured. Rate limit session creation and access-code attempts by IP and globally. Day 2 uses a database uniqueness constraint for one active job per workspace. Chat uses local admission limits and a controlled CLI budget. Public AI access remains disabled. Keep finite timeouts and bounded deadlines.
+Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one active job per workspace, two global AI jobs, five chat submissions/minute/workspace, one review/hour/workspace, two transient retries. Max provider context/output tokens and daily global limits must be configured after smoke tests; fail closed until configured. Rate limit session creation and access-code attempts by IP and globally. Day 2 uses a database uniqueness constraint for one active job per workspace. AI jobs require the bounded workspace grant for model calls. Locked reviews run static checks. UTC request and token reservations apply to both the workspace and global account. See [access controls](FRONTEND_CONTRACT.md#live-ai-readiness). Public AI access remains disabled. Keep finite timeouts and bounded deadlines.
+
+### Development failure diagnostics
+
+GET /snapshots/{id} includes nullable `failure` (ErrorInfo) for the workspace's failed import or index job. Retain this explanation after navigating or dismissing the job. A connection checkout timeout returns HTTP 503 `STORAGE_BUSY`. Other database failures remain `STORAGE_UNAVAILABLE`. Neither implies a repository size failure. Authenticated reads are queued in the browser because each request refreshes the same locked session row.
 
 ## 8. Acceptance tests before frontend integration
 
@@ -223,4 +227,4 @@ Default limits: 150 eligible files, 100 KiB per file, 2 MiB source total, one ac
 
 ## 9. Open items
 
-See the [Day 2 record](progress/DAY_02.md) for verified providers, schema and HTTP results. Chat is restricted to controlled verification. Reviews and patch decisions are implemented. Fix generation requires an explicitly scoped provider. Test and roadmap routes are implemented under the same provider guard. Hosting, account-wide quotas and production latency remain unverified. See [evaluation](EVALUATION.md) for benchmark criteria.
+See the [Day 2 record](progress/DAY_02.md) for verified providers, schema and HTTP results. Chat requires a scoped provider and authorization. Reviews and patch decisions are implemented. Fix generation requires an explicitly scoped provider. Test and roadmap routes are implemented under the same provider guard. Hosting, account-wide quotas and production latency remain unverified. See [evaluation](EVALUATION.md) for benchmark criteria.

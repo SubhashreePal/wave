@@ -66,6 +66,10 @@ class SessionCreated(BaseModel):
 
 class SessionInfo(SessionCreated):
     live_enabled: bool
+    live_available: bool = False
+    ai_requests_remaining: int | None = None
+    ingestion_allowed: bool = False
+    live_until: datetime | None = None
 
 
 class Revoked(BaseModel):
@@ -82,7 +86,16 @@ class SnapshotSummary(BaseModel):
     status: str
 
 
+class ErrorInfo(BaseModel):
+    code: str
+    message: str
+    retryable: bool
+    request_id: UUID
+    details: dict = Field(default_factory=dict)
+
+
 class SnapshotInfo(SnapshotSummary):
+    failure: ErrorInfo | None = None
     repository_id: UUID
     coverage: dict | None
     summary: dict | None
@@ -118,14 +131,6 @@ class RepositoryPage(BaseModel):
 class SnapshotPage(BaseModel):
     items: list[SnapshotSummary]
     next_cursor: UUID | None
-
-
-class ErrorInfo(BaseModel):
-    code: str
-    message: str
-    retryable: bool
-    request_id: UUID
-    details: dict = Field(default_factory=dict)
 
 
 class ErrorResponse(BaseModel):
