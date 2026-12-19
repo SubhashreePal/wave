@@ -4,6 +4,12 @@
 
 WAVE is an engineering workspace for public Python repositories. Ask a question about a specific commit, inspect a review finding, and decide whether to export a proposed change. Each step leads back to the code that informed it.
 
+[![Live Website](https://img.shields.io/badge/Live_Website-FF6200?style=for-the-badge&logo=vercel&logoColor=white)](https://wave-engineering-demo.vercel.app/)
+[![Interactive Demo](https://img.shields.io/badge/Interactive_Demo-141414?style=for-the-badge&logo=github&logoColor=white)](https://wave-engineering-demo.vercel.app/demo)
+
+Explore all six WAVE modules with interactive sample data.
+No installation, registration or API keys required.
+
 [Local installation](#local-installation) · [Architecture](#architecture) · [Evaluation](#evaluation) · [API reference](docs/FRONTEND_CONTRACT.md)
 
 ![WAVE landing page with the interactive demo and workspace entry points](docs/images/home.png)
